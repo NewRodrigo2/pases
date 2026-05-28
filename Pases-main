@@ -1,1 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Botones que cambian de color</title>
+    <style>
+        /* Estilo inicial: verde */
+        .boton {
+            background-color: green;
+            color: white;
+            padding: 15px 32px;
+            font-size: 16px;
+            margin: 10px;
+            border: none;
+            cursor: pointer;
+            border-radius: 5px;
+        }
 
+        /* Clase que aplicaremos con JavaScript */
+        .rojo {
+            background-color: yellow;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>REGISTRO DE PASES SOLICITADOS:</h2>
+    
+    <button class="aaaa 1" onclick="cambiarColor(this)">prueba 1</button>
+    <button class="pase 2" onclick="cambiarColor(this)">Botón 2</button>
+    <button class="pase 3" onclick="cambiarColor(this)">Botón 3</button>
+    <button class="pase 4" onclick="cambiarColor(this)">Botón 4</button>
+    <button class="pase 5" onclick="cambiarColor(this)">Botón 5</button>
+    <button class="pase 6" onclick="cambiarColor(this)">Botón 6</button>
+    <script>
+        function cambiarColor(elemento) {
+            // Agrega la clase 'rojo' al botón que recibió el clic
+            elemento.classList.toggle("rojo");
+        }
+    </script>
+
+</body>
+</html>
