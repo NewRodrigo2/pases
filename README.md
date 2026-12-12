@@ -1,1 +1,1 @@
-Iniciando un nuevo repo, con algo de conocimietos
+El presente repositorio tiene como finalidad ayudar a dar seguimiento a las incidencias mias y de mis colegas, en una app simple, de facil uso. Permite registrar el numero de retardos, las horas de pases de salida, los permisos econoicos, y las faltas injustificadas, permite registrar si ya se realizo la validacion anten recursos humanos. 
