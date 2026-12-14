@@ -11,7 +11,7 @@
   <main id="authView" class="auth-shell">
     <section class="brand-panel">
       <div class="brand-mark">A</div>
-      <h1>ARCOS</h1>
+      <h1>ARCOS-RODRIGO ROMERO</h1>
       <p>Agenda de incidencias laborales</p>
     </section>
 
@@ -47,10 +47,10 @@
           </label>
           <div class="two-columns">
             <label>Hora de entrada
-              <input id="horaEntrada" type="time" required>
+              <input id="horaEntrada" type="time" value="12:00" required>
             </label>
             <label>Hora de salida
-              <input id="horaSalida" type="time" required>
+              <input id="horaSalida" type="time" value="12:00" required>
             </label>
           </div>
           <label>PIN de 4 dígitos
@@ -88,6 +88,12 @@
       <article class="summary-card pases">
         <span>Pases de salida</span>
         <strong id="pasesTotal">0 / 6 h</strong>
+        <span id="pasesHoy">Hoy: 0 / 2 h</span>
+      </article>
+      <article class="summary-card pe">
+        <span>Permisos económicos</span>
+        <strong id="peTotal">0 / 2</strong>
+        <span id="peAnio">0 / 12 este año</span>
       </article>
       <article class="summary-card ausencias">
         <span>Ausencias</span>
@@ -115,6 +121,10 @@
       <article class="list-card">
         <h2>Pases de salida</h2>
         <div id="pasesList" class="record-list"></div>
+      </article>
+      <article class="list-card">
+        <h2>Horas por día</h2>
+        <div id="horasDiaList" class="record-list"></div>
       </article>
       <article class="list-card">
         <h2>Permisos económicos</h2>

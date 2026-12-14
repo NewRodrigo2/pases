@@ -73,7 +73,7 @@ function parseTime(time) {
 }
 
 function roundToHalfHour(minutes) {
-  return Math.max(0, Math.round(minutes / 30) * 30);
+  return Math.max(0, Math.ceil(minutes / 30) * 30);
 }
 
 function minutesToFraction(minutes) {
@@ -212,8 +212,17 @@ function renderSummary(records) {
   const retardos = monthly.filter((record) => record.tipo === "R").length;
   const pases = monthly.filter((record) => record.tipo === "PS").reduce((total, record) => total + Number(record.horasCalculadas || 0), 0);
   const ausencias = monthly.filter((record) => record.tipo === "A").length;
+  const hoy = todayISO();
+  const pasesHoy = records
+    .filter((record) => record.tipo === "PS" && record.fecha === hoy)
+    .reduce((total, record) => total + Number(record.horasCalculadas || 0), 0);
+  const peMes = monthly.filter((record) => record.tipo === "PE").length;
+  const peAnio = records.filter((record) => record.tipo === "PE" && record.fecha.startsWith(String(selectedDate.getFullYear()))).length;
   $("#retardosTotal").textContent = `${retardos} / 5`;
   $("#pasesTotal").textContent = `${pases.toFixed(1)} / 6 h`;
+  $("#pasesHoy").textContent = `Hoy: ${pasesHoy.toFixed(1)} / 2 h`;
+  $("#peTotal").textContent = `${peMes} / 2`;
+  $("#peAnio").textContent = `${peAnio} / 12 este año`;
   $("#ausenciasTotal").textContent = String(ausencias);
 }
 
@@ -229,6 +238,25 @@ function renderLists(records) {
   });
   renderRecordList($("#peList"), monthly.filter((record) => record.tipo === "PE"), (record) => formatDate(record.fecha));
   renderRecordList($("#ausenciasList"), monthly.filter((record) => record.tipo === "A"), (record) => formatDate(record.fecha));
+  renderDailyHours($("#horasDiaList"), monthly.filter((record) => record.tipo === "PS"));
+}
+
+function renderDailyHours(container, records) {
+  container.innerHTML = "";
+  if (!records.length) {
+    emptyState(container);
+    return;
+  }
+  const byDay = new Map();
+  for (const record of records) {
+    byDay.set(record.fecha, (byDay.get(record.fecha) || 0) + Number(record.horasCalculadas));
+  }
+  for (const fecha of [...byDay.keys()].sort((a, b) => b.localeCompare(a))) {
+    const row = document.createElement("div");
+    row.className = "record-row";
+    row.innerHTML = `<div class="record-info"><strong>${formatDate(fecha)}</strong></div><strong>${byDay.get(fecha).toFixed(1)} h</strong>`;
+    container.appendChild(row);
+  }
 }
 
 function renderRecordList(container, records, description) {
@@ -281,9 +309,8 @@ async function removeRecord(id) {
 
 async function addRetardo() {
   const today = new Date();
-  selectedDate = new Date(today.getFullYear(), today.getMonth(), 1);
   const records = await getUserRecords();
-  const monthly = recordsForSelectedMonth(records).filter((record) => record.tipo === "R");
+  const monthly = records.filter((record) => record.tipo === "R" && record.mesAnio === monthKey(today));
   if (monthly.length >= 5) {
     toast("Ya alcanzó el máximo de 5 retardos este mes.");
     return;
@@ -301,10 +328,9 @@ async function addRetardo() {
 
 async function removeRetardo() {
   const today = new Date();
-  selectedDate = new Date(today.getFullYear(), today.getMonth(), 1);
   const records = await getUserRecords();
-  const retardos = recordsForSelectedMonth(records)
-    .filter((record) => record.tipo === "R")
+  const retardos = records
+    .filter((record) => record.tipo === "R" && record.mesAnio === monthKey(today))
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
   if (!retardos.length) {
     toast("No hay retardos para restar.");
@@ -332,16 +358,16 @@ function openModal(type) {
       <div id="intermedioFields">
         <div class="two-columns">
           <label>Hora de salida
-            <input id="psSalida" type="time" required>
+            <input id="psSalida" type="time" value="12:00" required>
           </label>
           <label>Hora de regreso
-            <input id="psRegreso" type="time" required>
+            <input id="psRegreso" type="time" value="12:00" required>
           </label>
         </div>
       </div>
       <div id="finalFields" hidden>
         <label>Hora de salida
-          <input id="psSalidaFinal" type="time">
+          <input id="psSalidaFinal" type="time" value="12:00">
         </label>
       </div>
       <p class="privacy">Las horas se registran en bloques permitidos de 0.5, 1.0, 1.5 o 2.0 horas.</p>
@@ -406,7 +432,11 @@ async function submitPasse() {
     }
     let exitMinutes = parseTime(salida);
     let returnMinutes = parseTime(regreso);
-    if (returnMinutes <= exitMinutes) returnMinutes += 1440;
+    if (returnMinutes === exitMinutes) {
+      $("#modalError").textContent = "La hora de regreso debe ser distinta a la de salida.";
+      return;
+    }
+    if (returnMinutes < exitMinutes) returnMinutes += 1440;
     minutes = returnMinutes - exitMinutes;
   } else {
     const salida = $("#psSalidaFinal").value;
@@ -422,6 +452,7 @@ async function submitPasse() {
   }
 
   const hours = minutesToFraction(minutes);
+  const excedente = roundToHalfHour(minutes) / 60 > 2;
   if (hours <= 0) {
     $("#modalError").textContent = "El pase no genera horas válidas.";
     return;
@@ -457,7 +488,9 @@ async function submitPasse() {
   });
   closeModal();
   await refresh();
-  toast(`Pase registrado: ${hours.toFixed(1)} h.`);
+  toast(excedente
+    ? `Pase registrado en ${hours.toFixed(1)} h (máximo). Se recortó el excedente.`
+    : `Pase registrado: ${hours.toFixed(1)} h.`);
 }
 
 async function submitEconomicPermission() {
@@ -536,7 +569,7 @@ async function submitAbsence() {
 async function showReminderIfNeeded() {
   if (!currentUser) return;
   const records = await getUserRecords();
-  const pending = records.some((record) => record.comprobado === false);
+  const pending = records.some((record) => record.tipo !== "R" && record.comprobado === false);
   $("#reminderBackdrop").hidden = !pending;
 }
 
@@ -562,7 +595,7 @@ async function initialize() {
   $("#modalBackdrop").addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeModal();
   });
-  $("#reminderClose").addEventListener("click", () => {
+  $("#reminderBackdrop").addEventListener("click", () => {
     $("#reminderBackdrop").hidden = true;
   });
   $("#previousMonth").addEventListener("click", () => {
