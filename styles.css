@@ -193,7 +193,7 @@ input, select {
 .record-info { display: grid; gap: 2px; }
 .record-info span { color: var(--muted); font-size: 12px; }
 .check-button {
-  min-width: 56px;
+  min-width: 118px;
   min-height: 44px;
   border: 0;
   border-radius: 999px;
@@ -248,15 +248,38 @@ input, select {
 }
 
 .reminder { z-index: 30; background: rgba(13,37,57,.28); }
+.reminder-stack { display: grid; gap: 10px; padding: 20px; }
 .reminder-message {
-  border: 0;
+  margin: 0;
   border-radius: 10px;
   padding: 16px 24px;
   background: var(--red);
   color: white;
   font-size: 18px;
   font-weight: 800;
+  text-align: center;
   box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+.reminder-message.previous { background: #7a5a10; }
+
+button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+body { padding-bottom: 28px; }
+.credit {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding: 4px 8px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  background: rgba(237,243,247,.92);
+  pointer-events: none;
 }
 
 .toast {

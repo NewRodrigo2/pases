@@ -38,21 +38,6 @@ La aplicación usa IndexedDB (`arcos_db`) y no envía información a un servidor
 | Ausencias (A) | Solo en días de la jornada del usuario |
 
 ## Propuestas pendientes
-
-Estado de las propuestas de revisión. Se implementarán cuando se confirmen.
-
-| # | Propuesta | Estado |
-|---|---|---|
-| 1 | Excluir los retardos del recordatorio, ya que no requieren comprobación | Implementada |
-| 2 | Cerrar el recordatorio al tocar cualquier parte de la pantalla | Implementada |
-| 3 | Rechazar pase intermedio con salida igual a regreso | Implementada |
-| 4 | Avisar cuando el pase final excede 2 h, en lugar de recortarlo | Implementada |
-| 5 | Confirmar antes de eliminar registros y restar retardos | Descartada |
-| 6 | Conservar el mes visible al sumar o restar retardos | Implementada |
-| 7 | Mostrar contadores de PE y total diario de pases | Implementada |
-| 8 | Listado detallado de horas por día (sección 7 del MAESTRO) | Implementada |
-| 9 | Áreas de toque de 44 px y revisión de contraste | Implementada |
-
 ## Decisiones confirmadas
 
 - **Redondeo de pases:** siempre hacia arriba, en fracciones de 0.5 h.

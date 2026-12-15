@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1f4d7a">
-  <title>ARCOS - Incidencias laborales</title>
+  <title>ARCO - Incidencias laborales</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main id="authView" class="auth-shell">
     <section class="brand-panel">
       <div class="brand-mark">A</div>
-      <h1>ARCOS-RODRIGO ROMERO</h1>
+      <h1>ARCOS</h1>
       <p>Agenda de incidencias laborales</p>
     </section>
 
-    <section class="auth-card" aria-label="Acceso a ARCOS">
+    <section class="auth-card" aria-label="Acceso a ARCO">
       <div id="loginPanel">
         <h2>Iniciar sesión</h2>
         <form id="loginForm" novalidate>
@@ -68,7 +68,7 @@
   <main id="appView" class="app-shell" hidden>
     <header class="topbar">
       <div>
-        <p class="eyebrow">ARCOS</p>
+        <p class="eyebrow">ARCO</p>
         <h1 id="welcomeTitle">Mis incidencias</h1>
       </div>
       <button id="logoutButton" class="secondary" type="button">Cerrar sesión</button>
@@ -146,10 +146,14 @@
   </div>
 
   <div id="reminderBackdrop" class="modal-backdrop reminder" hidden>
-    <button id="reminderClose" class="reminder-message" type="button">Tienes incidencias por comprobar</button>
+    <div class="reminder-stack">
+      <p id="reminderCurrent" class="reminder-message" hidden>Tienes incidencias por comprobar de este mes</p>
+      <p id="reminderPrevious" class="reminder-message previous" hidden>Tienes incidencias por comprobar de meses anteriores</p>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <footer class="credit">Desarrollado por RODRIGO ROMERO MARTIN DEL CAMPO, Hospital Comunitario de Tamazula</footer>
   <script src="app.js"></script>
 </body>
 </html>

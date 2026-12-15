@@ -200,11 +200,33 @@ async function refresh() {
   renderSummary(records);
   renderLists(records);
   $("#monthLabel").textContent = formatMonth(selectedDate);
+  updateRegistrationButtons();
 }
 
 function recordsForSelectedMonth(records) {
   const key = monthKey(selectedDate);
   return records.filter((record) => record.mesAnio === key);
+}
+
+function isViewingCurrentMonth() {
+  return monthKey(selectedDate) === monthKey(new Date());
+}
+
+function updateRegistrationButtons() {
+  const enabled = isViewingCurrentMonth();
+  $("#addRetardo").disabled = !enabled;
+  $("#removeRetardo").disabled = !enabled;
+  document.querySelectorAll("[data-open-modal]").forEach((button) => {
+    button.disabled = !enabled;
+  });
+}
+
+function currentMonthBounds() {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return { min: iso(first), max: iso(last) };
 }
 
 function renderSummary(records) {
@@ -221,8 +243,10 @@ function renderSummary(records) {
   $("#retardosTotal").textContent = `${retardos} / 5`;
   $("#pasesTotal").textContent = `${pases.toFixed(1)} / 6 h`;
   $("#pasesHoy").textContent = `Hoy: ${pasesHoy.toFixed(1)} / 2 h`;
+  $("#pasesHoy").hidden = !isViewingCurrentMonth();
   $("#peTotal").textContent = `${peMes} / 2`;
   $("#peAnio").textContent = `${peAnio} / 12 este año`;
+  $("#peAnio").hidden = !isViewingCurrentMonth();
   $("#ausenciasTotal").textContent = String(ausencias);
 }
 
@@ -275,7 +299,7 @@ function renderRecordList(container, records, description) {
     const check = document.createElement("button");
     check.type = "button";
     check.className = `check-button ${record.comprobado ? "checked" : "pending"}`;
-    check.textContent = record.comprobado ? "Sí" : "No";
+    check.textContent = record.comprobado ? "Sí Comprobado" : "No Comprobado";
     check.title = record.comprobado ? "Comprobado ante Recursos Humanos" : "Pendiente de comprobar";
     check.addEventListener("click", () => toggleCheck(record.id));
 
@@ -386,7 +410,7 @@ function openModal(type) {
     title.textContent = "Registrar permiso económico";
     form.innerHTML = `
       <label>Fecha del permiso
-        <input id="peFecha" type="date" value="${todayISO()}" required>
+        <input id="peFecha" type="date" value="${todayISO()}" min="${currentMonthBounds().min}" max="${currentMonthBounds().max}" required>
       </label>
       <p id="modalError" class="form-error" role="alert"></p>
       <button class="primary" type="submit">Guardar permiso</button>
@@ -395,7 +419,7 @@ function openModal(type) {
     title.textContent = "Registrar ausencia";
     form.innerHTML = `
       <label>Fecha de la ausencia
-        <input id="aFecha" type="date" value="${todayISO()}" required>
+        <input id="aFecha" type="date" value="${todayISO()}" min="${currentMonthBounds().min}" max="${currentMonthBounds().max}" required>
       </label>
       <p id="modalError" class="form-error" role="alert"></p>
       <button class="primary" type="submit">Guardar ausencia</button>
@@ -527,17 +551,16 @@ async function submitEconomicPermission() {
   toast("Permiso económico registrado.");
 }
 
+const JORNADA_DIAS = {
+  "Lunes a Viernes": [1, 2, 3, 4, 5],
+  "Fin de Semana": [0, 6],
+  "Nocturno A": [1, 3, 5],
+  "Nocturno B": [2, 3, 6]
+};
+
 function dateMatchesJornada(dateString) {
-  const date = new Date(`${dateString}T12:00:00`);
-  const day = date.getDay();
-  if (currentUser.jornada === "Lunes a Viernes" || currentUser.jornada === "Nocturno A") {
-    return day >= 1 && day <= 5;
-  }
-  if (currentUser.jornada === "Fin de Semana") {
-    return day === 0 || day === 6;
-  }
-  if (currentUser.jornada === "Nocturno B") return true;
-  return true;
+  const day = new Date(`${dateString}T12:00:00`).getDay();
+  return (JORNADA_DIAS[currentUser.jornada] || []).includes(day);
 }
 
 async function submitAbsence() {
@@ -569,8 +592,13 @@ async function submitAbsence() {
 async function showReminderIfNeeded() {
   if (!currentUser) return;
   const records = await getUserRecords();
-  const pending = records.some((record) => record.tipo !== "R" && record.comprobado === false);
-  $("#reminderBackdrop").hidden = !pending;
+  const pending = records.filter((record) => record.tipo !== "R" && record.comprobado === false);
+  const current = monthKey(new Date());
+  const pendingCurrent = pending.some((record) => record.mesAnio === current);
+  const pendingPrevious = pending.some((record) => record.mesAnio < current);
+  $("#reminderCurrent").hidden = !pendingCurrent;
+  $("#reminderPrevious").hidden = !pendingPrevious;
+  $("#reminderBackdrop").hidden = !(pendingCurrent || pendingPrevious);
 }
 
 function logout() {
