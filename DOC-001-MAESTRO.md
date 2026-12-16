@@ -1,6 +1,9 @@
 DOC-001-MAESTRO: Agenda Web de Control de Incidencias
 
 NOTA: son sinonimos es este documento colega, usuario, trabajador
+Permiso Economico = PE, Ausencia = A, Pase de SAlida = PS, Retardo = R
+
+
 las horas en PS se suman en fracciones de 0.5 1.0 1.5 2.0 
 el PIN/contraseña de 4 dígitos es un bloqueo local rápido
 La fecha se captura por el usuario en PE y A, se registra automatica en R y PS
@@ -48,14 +51,16 @@ Horario de trabajo: Hora de entrada y hora de salida habitual.
 Indicador de comprobación en registrosEtiqueta Verde: Incidencia ya comprobada ante Recursos Humanos (Sí).Etiqueta Roja: Incidencia pendiente de comprobar ante Recursos Humanos (No).
 
 7. Visión de la Interfaz (Vista Principal en Una Sola Página)
-La pantalla principal mostrara un un recordatorio automatico en pantalla emergente de "tienes incidencias por comprobar" en caso de etiqueta roja, 
-mensaje automatico se se cierra con un clic en cualquier parte de la pantalla.
-concentrará el resumen mensual y el detalle operativo de cada usuario:
-Contador de retardos acumulados en el mes.
-Contador del total de horas de permiso tomadas en el mes.
-Contador de ausencias acumuladas en el mes.
-Listado de días con pase de salida, mostrando las horas tomadas en cada día (calculadas contra el horario normal cuando aplique) y su etiqueta de comprobación (Verde = Sí / Roja = No).
-Listado detallado de horas tomadas en el mes (desglosado por día y cantidad de horas).
+7.1 La pantalla principal mostrara un un recordatorio automatico en pantalla emergente de "tienes incidencias por comprobar" en caso de etiqueta roja en el mes corriente. 
+7.2 recordatorio automatico se se cierra con un clic en cualquier parte de la pantalla.
+7.3 Contadores.
+Contador de retardos (R) mostrando  0 / 5 donde 0 son los acumulados en el mes. 
+Contador del total de horas de pase de salida (PS) mostrando solo el acumulado en el mes.
+Contador de ausencias (A) acumuladas mostrando solo el acumulado tomado en el mes.
+Contador de permiso economico (PE) mostrando el acumulado en el año  y el acumulado en el mes corriente. 
+
+Listado de pase de salida (PS), mostrando fecha y las horas tomadas en cada día (calculadas contra el horario normal) y su etiqueta de comprobación (Verde = Sí / Roja = No).
+Listado detallado de horas tomadas de en el mes (desglosado por día y cantidad de horas).
 Listado de días de Permiso Económico (PE) tomados en el mes, con su indicador de comprobación.
 Listado de fechas de ausencias registradas en el mes, con su indicador de comprobación.
 
@@ -74,3 +79,6 @@ Listado de fechas de ausencias registradas en el mes, con su indicador de compro
 El acceso se realizará exclusivamente mediante navegador web.
 Se priorizará la facilidad de uso y rapidez sobre funciones complejas.
 Se iniciará con un MVP pequeño y funcional, garantizando la privacidad individual de cada cuenta.
+
+11. Reglas.
+11.1 el navegador por mes debe de mostrar el mes y año 
