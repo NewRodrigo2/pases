@@ -1,12 +1,6 @@
-# ARCOS
+# ARCO Agenda para el Control de Incidencias
 
 Aplicación web responsive para registrar y dar seguimiento a incidencias laborales de manera privada y local.
-
-## Ejecutar
-
-1. Abra una terminal en la carpeta del proyecto.
-2. Ejecute `python -m http.server 8080`.
-3. Abra `http://localhost:8080`.
 
 La aplicación usa IndexedDB (`arcos_db`) y no envía información a un servidor. Todos los datos quedan en el navegador del usuario.
 
@@ -42,10 +36,11 @@ La aplicación usa IndexedDB (`arcos_db`) y no envía información a un servidor
 
 - **Redondeo de pases:** siempre hacia arriba, en fracciones de 0.5 h.
 - **Retardos:** no requieren comprobación ante Recursos Humanos. No aparecen en el recordatorio.
+- **Jornada Nocturno B** es Martes Jueves Sabados 
 
-## Pendiente de definir
+## Pendientes ##
+-La fecha con Mes y año debe de aparecer en el navegador de fechas. nav class="month-nav"
 
-- **Jornada Nocturno B:** los días laborales los define Recursos Humanos. Hasta entonces no se aplica ninguna restricción de fechas para esta jornada.
 
 ## Privacidad
 
