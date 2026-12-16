@@ -63,6 +63,7 @@ Listado de pase de salida (PS), mostrando fecha y las horas tomadas en cada día
 Listado detallado de horas tomadas de en el mes (desglosado por día y cantidad de horas).
 Listado de días de Permiso Económico (PE) tomados en el mes, con su indicador de comprobación.
 Listado de fechas de ausencias registradas en el mes, con su indicador de comprobación.
+7.4 En navegación contenedor nav, mostrar el mes y año, inicia en fecha del sistema.
 
 8. Exclusiones (Fuera del Alcance del MVP)El sistema NO incluye:Inteligencia Artificial (IA).Conectividad Bluetooth.Chat interno.Videollamadas.Generación automática de archivos PDF.
 
@@ -80,5 +81,3 @@ El acceso se realizará exclusivamente mediante navegador web.
 Se priorizará la facilidad de uso y rapidez sobre funciones complejas.
 Se iniciará con un MVP pequeño y funcional, garantizando la privacidad individual de cada cuenta.
 
-11. Reglas.
-11.1 el navegador por mes debe de mostrar el mes y año 
