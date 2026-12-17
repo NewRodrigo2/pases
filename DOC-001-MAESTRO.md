@@ -1,6 +1,66 @@
-DOC-001-MAESTRO: Agenda Web de Control de Incidencias
+DOC-001-MAESTRO-Copilot: Agenda Web de Control de Incidencias
 
-NOTA: son sinonimos es este documento colega, usuario, trabajador
+Recuerda: 
+- esta pagina será utilizada en dispositivos personales, nadie comparte computadora para revisar su agenda.
+- nadie tiene conocimientos de informatica, no inspeccionar una pagina.
+- los datos deben ser estrictamente de prueba ya que no vamos a espera un mes, deben borrarse. 
+- el usuario creara uno nuevo con su propia tarjeta y contraseña
+- la nevegacion de la pagina no permite registrar incidencia fura del mes corriente. 
+- quiero conservar el sistema sencillo sin backend para la prueba con 5 persona y para la masiva pasamos a un backend
+- La implementación de la beta no debe modificar la lógica principal de ARCOS innecesariamente.
+- Lo ideal es desarrollar el control de evaluación en un módulo JavaScript independiente, que interactúe con app.js.
+- De esa manera, cuando incorporemos el backend, podremos sustituir el mecanismo de control sin reconstruir toda la aplicación.
+
+TAREA: Crear la primera version beta de ARCOS,  con las siguientes reglas.
+- Mostrar un Mensaje emergente que se llamara desde este momento "MB"
+- MB debe de aparecer antes del login con el  mensaje  mostrado abajo.
+- MB tomará la fecha del sistetema la primera vez que se ejecute y la compará con las fechas del sistema en cada login.
+- los días restantes deberían actualizarse automáticamente.
+- crear para la version beta una tarjeta con numero cero "0" y  la contraseña la crea el usuario.
+- MB mostrara además " tiempo de prueba termina en 7 dias"
+- La pagina sera accesible hasta el dia 7 de prueba.
+- El periodo de siete días pertenece al a toda la versión beta.
+- Codificar la fecha de inicio y fin de la prueba que durara 7 dias. 
+- Al septimo dia borrar el historial de uso para que pueda instalar la actualización.
+- La pagina se bloqueará al terminar el plazo.
+-  Crear beta.js con las siguientes responsabilidades:
+    - Contener la fecha de vencimiento.
+    - Calcular el tiempo restante utilizando la fecha del dispositivo.
+    - Gestionar la aparición de MB.
+    - Comprobar el vencimiento.
+    - Bloquear la aplicación.
+    - Ejecutar la eliminación de los datos de prueba.
+    - Que beta.js actúe antes de permitir el inicio normal de ARCOS.
+
+- mensaje:
+### ARCOS | Versión Beta
+
+Bienvenido a ARCOS.
+
+Esta es una versión beta de prueba, disponible durante un periodo limitado de **7 días**.
+
+**Tiempo restante: 7 días**
+
+Durante este periodo podrás explorar las funcionalidades de ARCOS y registrar incidencias utilizando exclusivamente información ficticia.
+
+**IMPORTANTE**
+
+Al finalizar el periodo de evaluación:
+
+- El acceso a ARCOS quedará bloqueado.
+- Todas las tarjetas, contraseñas y registros de prueba serán eliminados.
+- Será necesario instalar la actualización correspondiente para continuar utilizando la aplicación.
+
+**No introduzcas información personal ni datos que necesites conservar.**
+
+**[Aceptar y continuar]**
+
+### para V1.1
+
+- las funciones que guardan las incidencias no verifican que la fecha corresponda al mes actual.
+
+
+## NOTA: son sinonimos es este documento colega, usuario, trabajador
 Permiso Economico = PE, Ausencia = A, Pase de SAlida = PS, Retardo = R
 
 
