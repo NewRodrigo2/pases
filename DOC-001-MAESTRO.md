@@ -1,4 +1,6 @@
-DOC-001-MAESTRO: Agenda Web de Control de Incidencias
+
+
+## DOC-001-MAESTRO-Claude: Agenda Web de Control de Incidencias
 
 NOTA: son sinonimos es este documento colega, usuario, trabajador
 Permiso Economico = PE, Ausencia = A, Pase de SAlida = PS, Retardo = R
