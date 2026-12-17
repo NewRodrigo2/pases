@@ -555,7 +555,7 @@ const JORNADA_DIAS = {
   "Lunes a Viernes": [1, 2, 3, 4, 5],
   "Fin de Semana": [0, 6],
   "Nocturno A": [1, 3, 5],
-  "Nocturno B": [2, 3, 6]
+  "Nocturno B": [2, 4, 6]
 };
 
 function dateMatchesJornada(dateString) {
