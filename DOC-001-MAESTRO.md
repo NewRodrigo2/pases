@@ -1,6 +1,6 @@
 DOC-001-MAESTRO-Copilot: Agenda Web de Control de Incidencias
 
-Recuerda: 
+## Recuerda: 
 - esta pagina será utilizada en dispositivos personales, nadie comparte computadora para revisar su agenda.
 - nadie tiene conocimientos de informatica, no inspeccionar una pagina.
 - los datos deben ser estrictamente de prueba ya que no vamos a espera un mes, deben borrarse. 
@@ -11,7 +11,7 @@ Recuerda:
 - Lo ideal es desarrollar el control de evaluación en un módulo JavaScript independiente, que interactúe con app.js.
 - De esa manera, cuando incorporemos el backend, podremos sustituir el mecanismo de control sin reconstruir toda la aplicación.
 
-TAREA: Crear la primera version beta de ARCOS,  con las siguientes reglas.
+## TAREA: Crear la primera version beta de ARCOS,  con las siguientes reglas.
 - Mostrar un Mensaje emergente que se llamara desde este momento "MB"
 - MB debe de aparecer antes del login con el  mensaje  mostrado abajo.
 - MB tomará la fecha del sistetema la primera vez que se ejecute y la compará con las fechas del sistema en cada login.
@@ -55,7 +55,7 @@ Al finalizar el periodo de evaluación:
 
 **[Aceptar y continuar]**
 
-### para V1.1
+### para la futura V 1.1
 
 - las funciones que guardan las incidencias no verifican que la fecha corresponda al mes actual.
 
