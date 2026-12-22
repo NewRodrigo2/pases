@@ -11,7 +11,7 @@ el PIN/contraseña de 4 dígitos es un bloqueo local rápido
 La fecha se captura por el usuario en PE y A, se registra automatica en R y PS
 
 1. Descripción del Proyecto, Nombre del proyecto: 
-Agenda para el registro, control y seguimiento de incidencias laborales. "ARCOS"
+Agenda para el registro, control y seguimiento de incidencias laborales. "ARCO"
 Alcance de usuarios: Herramienta de uso interno exclusivo para el titular y sus colegas. 
 No está dirigida al público en general ni tiene fines comerciales o de producción masiva.
 Privacidad y aislamiento de datos: Cada trabajador gestiona su propia información de forma independiente; ningún usuario puede visualizar ni modificar los registros de otras personas.
