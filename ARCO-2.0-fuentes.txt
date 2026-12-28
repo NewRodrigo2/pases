@@ -1,0 +1,738 @@
+ARCO 2.0 — Código fuente y documentación. Cada bloque corresponde al archivo indicado. Guarde en UTF-8. Los dos iconos PNG se adjuntan por separado.
+
+===== CHANGELOG.md =====
+# ARCO 2.0 · Entrega conjunta
+- 1.1 Reglas de pases, turnos, topes y fechas.
+- 1.2 Respaldo cifrado y recuperación individual.
+- 1.3 Recordatorio al entrar y acceso al mes pendiente.
+- 1.4 Interfaz clara adaptable, indicadores y mes actual.
+- 1.5 Historial, edición, filtros, eliminación y resumen anual.
+- 1.6 PIN de seis cifras, migración, inactividad y horarios.
+- 1.7 Módulos, pruebas y documentación.
+- 2.0 Instalación, iconos y caché sin conexión.
+
+===== DOC-001-MAESTRO.md =====
+# DOC-001 · ARCO 2.0
+
+Agenda privada para seguimiento de incidencias laborales y comprobación ante RH. Cada tarjeta tiene su propio historial en arcos_db, con almacenes usuarios e incidencias. La interfaz clara se adapta a móvil y escritorio.
+
+## Registro
+
+- Mes local actual únicamente. Retardos y pases toman la fecha del sistema al crear. Permisos y ausencias permiten elegir el día del mes. Las ediciones se limitan al mes actual. Se permite comprobar y eliminar con confirmación incluso en meses anteriores. La eliminación incluye registros comprobados.
+- R admite cinco por mes. Se suma con Registrar y se resta eliminando la fila elegida. Sin comprobación.
+- PS intermedio computa desde la salida hasta el regreso. PS final computa hasta el fin de turno. Debe estar dentro de la jornada y no solaparse con otro pase. Se redondea cada duración hacia arriba en medias horas. Se rechaza el exceso de dos horas diarias o seis al mes. Se admiten múltiples pases por día.
+- Turnos de lunes a viernes, fin de semana, nocturno A (lunes, miércoles y viernes) y nocturno B (martes, jueves y sábado). En turnos que cruzan medianoche se comprueba el día de inicio del turno. El pase completo cuenta en la fecha real de salida.
+- PE admite dos por mes y doce por año. A requiere día de jornada. Una fecha solo admite un PE o una A.
+- El historial conserva el horario vigente al registrar. Los cambios se aplican solo a nuevas incidencias. Los datos antiguos se conservan sin recalcular sus totales.
+
+## Seguimiento y seguridad
+
+Historial unificado por mes, filtros por tipo y pendientes, orden cronológico en ambos sentidos y resumen anual. Solo al entrar se muestra la lista de pendientes de RH. Sin fecha de comprobación, vencimiento ni notificaciones externas.
+
+PIN de seis cifras diferente de la tarjeta. Migración tras validar el anterior. Cambio con PIN actual. Cierre a los quince minutos de inactividad por pestaña. Verificador PBKDF2-SHA256 con sal aleatoria y 600000 iteraciones. Respaldo individual AES-GCM de 256 bits con clave derivada de contraseña independiente. La restauración valida integridad, formato y tarjeta antes del reemplazo transaccional.
+
+Aplicación instalable por HTTPS. La caché conserva la interfaz y los recursos estáticos. Los datos de trabajo permanecen en el navegador.
+
+===== README.md =====
+# ARCO 2.0 · Agenda para el control de incidencias
+
+## Instalar y actualizar
+
+1. Conserva la estructura de archivos. En una copia de prueba ejecuta `python -m http.server 8000` y abre http://localhost:8000/. Abrir index.html directamente no carga los módulos.
+2. Para producción sirve por HTTPS desde la misma dirección de la versión anterior. El servidor debe servir .mjs como JavaScript. No publiques respaldos. Solo se descargan archivos estáticos.
+3. En el teléfono abre la página con conexión y elige Instalar aplicación en Chrome o Compartir y Agregar a inicio en Safari. Comprueba que vuelva a abrir sin red. La opción depende del navegador.
+4. En cada publicación cambia la versión en sw.js, sube todos los recursos juntos y recarga al terminar cualquier captura.
+
+## Conservar el historial
+
+Usa el mismo dispositivo, navegador, perfil y origen (protocolo, dominio y puerto). No borres los datos de navegación. Antes de actualizar conserva una copia del perfil del navegador. Al iniciar con el PIN de cuatro cifras se solicita uno nuevo de seis. Una versión antigua no reconocerá el PIN migrado. Los registros previos sin horario se asocian al perfil anterior al primer cambio de jornada.
+
+En Ajustes exporta una copia individual con contraseña de al menos diez caracteres. Guárdala fuera del teléfono. Para recuperar en otro dispositivo crea una cuenta con la misma tarjeta, entra y elige Restaurar respaldo. Comprueba la cantidad de registros antes de aceptar. La restauración sustituye el horario y TODOS los registros de esa tarjeta, conserva el PIN de destino y no afecta a otros perfiles. El archivo no incluye el PIN. La contraseña perdida no se recupera. El PIN limita el acceso en pantalla. IndexedDB no está cifrada. Evita equipos compartidos sin perfiles separados.
+
+## Verificación
+
+Desde la raíz con Node 22 o posterior ejecuta `node tests/rules.test.mjs`. Con Python, Playwright y Chromium ejecuta `python tests/browser.py`. Define CHROMIUM si el ejecutable no está en /usr/bin/chromium. Usa un perfil temporal. Prueba también la instalación en los teléfonos de destino antes de publicar.
+
+===== app.js =====
+import {iso,types,check,validate,schedule} from './rules.mjs'
+import {open,read,write} from './storage.mjs'
+import {backup,restore,pinData,verify} from './security.mjs'
+const $=id=>document.getElementById(id), val=id=>$(id).value
+let user,rows=[],month=iso().slice(0,7),submit,last=Date.now(),timer
+function notice(msg){
+ $('notice').hidden=false
+ $('notice').textContent=msg
+ clearTimeout(timer)
+ timer=setTimeout(()=>$('notice').hidden=true,5000)
+}
+function guard(fn){
+ return async e=>{
+  e?.preventDefault()
+  try{await fn(e)}catch(err){
+   if($('modal').open)$('error').textContent=err.message
+   else notice(err.message)
+  }
+ }
+}
+function button(parent,title,fn,style=''){
+ const b=document.createElement('button')
+ b.type='button';b.textContent=title;b.className=style;b.onclick=guard(fn)
+ parent.append(b)
+}
+function modal(title,html,fn){
+ $('title').textContent=title
+ $('fields').innerHTML=html
+ $('error').textContent=''
+ $('save').hidden=!fn
+ submit=fn
+ $('modal').showModal()
+}
+$('editor').onsubmit=guard(async()=>{
+ if(!submit||$('save').disabled)return
+ $('save').disabled=true
+ try{
+  const action=submit
+  await action()
+  if(action===submit)$('modal').close()
+ }finally{$('save').disabled=false}
+})
+$('cancel').onclick=()=>$('modal').close()
+$('modal').onclose=()=>{
+ if(!$('modal').open){$('fields').replaceChildren();submit=null}
+}
+const pinField='<label>Nuevo PIN de seis dígitos<input type="password" id="newPin" inputmode="numeric" pattern="[0-9]{6}" required></label>'
+function auth(create){
+ $('registerPanel').hidden=!create
+ $('loginPanel').hidden=create
+}
+$('showRegister').onclick=()=>auth(true)
+$('showLogin').onclick=()=>auth(false)
+$('registerForm').onsubmit=guard(async()=>{
+ const tarjeta=val('registerTarjeta')
+ check(/^\d+$/.test(tarjeta),'Tarjeta numérica requerida')
+ const profile={tarjeta,...schedule({jornada:val('jornada'),horaEntrada:val('horaEntrada'),horaSalida:val('horaSalida')}),...await pinData(val('registerPin'),tarjeta),fechaCreacion:new Date().toISOString()}
+ check(!(await read(tarjeta))[0],'La tarjeta ya existe')
+ await write({tarjeta},store=>store.add(profile))
+ $('registerForm').reset();auth(false)
+ $('loginTarjeta').value=tarjeta
+ notice('Perfil creado. Ingresa con tu PIN.')
+})
+$('loginForm').onsubmit=guard(async()=>{
+ const card=val('loginTarjeta'),pin=val('loginPin')
+ const [profile]=await read(card)
+ check(profile,'Tarjeta o PIN incorrectos')
+ await verify(profile,pin)
+ $('loginForm').reset()
+ if(!profile.salt){
+  modal('Actualiza tu PIN',pinField,async()=>{
+   const updated={...profile,...await pinData(val('newPin'),card)}
+   await write(profile,s=>s.put(updated))
+   $('modal').close()
+   await enter(updated)
+  })
+ }else await enter(profile)
+})
+async function enter(profile){
+ user=profile;last=Date.now()
+ $('authView').hidden=true;$('home').hidden=false
+ $('card').textContent='Tarjeta '+profile.tarjeta
+ await refresh()
+ const pending=rows.filter(x=>x.tipo!=='R'&&!x.comprobado)
+ if(pending.length){
+  modal('Pendientes de RH · '+pending.length,'')
+  for(const r of pending.sort((a,b)=>a.fecha.localeCompare(b.fecha))){
+   button($('fields'),r.fecha+' · '+types[r.tipo],()=>{
+    month=r.mesAnio;$('filter').value='pending';render();$('modal').close()
+   })
+  }
+ }
+}
+function exit(){
+ user=null;rows=[];$('home').hidden=true;$('authView').hidden=false
+ $('modal').close();$('fields').replaceChildren()
+ for(const id of ['list','cards','card','stats'])$(id).replaceChildren()
+ month=iso().slice(0,7);$('filter').value=''
+ $('loginForm').reset();$('notice').hidden=true
+}
+$('exit').onclick=exit
+function activity(e){
+ if(Date.now()-last>=900000&&(user||$('modal').open)){
+  e?.preventDefault();e?.stopImmediatePropagation();exit();notice('Sesión cerrada por inactividad')
+ }
+ if(e)last=Date.now()
+}
+for(const event of ['pointerdown','keydown','input','scroll','click'])document.addEventListener(event,activity,true)
+document.addEventListener('visibilitychange',()=>activity())
+setInterval(()=>activity(),1000)
+const snapshot=(list,u)=>list.map(r=>({...r,turno:r.turno||schedule(u)}))
+async function refresh(){
+ const u=user
+ const [profile,data]=await read(u.tarjeta)
+ if(u!==user)return
+ if(profile.pinHash!==u.pinHash||profile.revision!==u.revision)return exit()
+ rows=snapshot(data,u);render()
+}
+async function change(r,update){
+ const u=user
+ await write(u,(_,store,data)=>{
+  const list=snapshot(data,u)
+  if(r.id)check(JSON.stringify(list.find(x=>x.id===r.id))===JSON.stringify(r),'El registro cambió. Actualiza el historial.')
+  update(store,list.filter(x=>x.id!==r.id))
+ })
+ if(user===u)await refresh()
+}
+function edit(tipo,old){
+ const r=old||{tipo,tarjeta:user.tarjeta,fecha:iso(),turno:schedule(user),comprobado:false}
+ const date=new Date(month+'-01T12:00')
+ date.setMonth(date.getMonth()+1,0)
+ let html=`<label>Fecha<input id="date" type="date" value="${r.fecha}" min="${month}-01" max="${iso(date)}" required ${!old&&['PS','R'].includes(tipo)?'readonly':''}></label>`
+ if(tipo==='PS')html+=`<label>Tipo<select id="mode"><option value="intermedio">Intermedio</option><option value="final">Al final de jornada</option></select></label>
+ <small>${r.turno.jornada} · ${r.turno.horaEntrada} – ${r.turno.horaSalida}</small>
+ <label>Salida<input id="out" type="time" required value="${r.horaSalida||''}"></label>
+ <label id="backLabel">Regreso<input id="back" type="time" value="${r.horaRegreso||''}"></label>`
+ modal((old?'Editar · ':'Registrar · ')+types[tipo],html,async()=>{
+  const record={...r,fecha:val('date')}
+  if(tipo==='PS')Object.assign(record,{subtipo:val('mode'),horaSalida:val('out'),horaRegreso:val('mode')==='final'?'':val('back')})
+  await change(r,(store,list)=>store.put(validate(record,list)))
+  notice('Registro guardado')
+ })
+ if(tipo==='PS'){
+  $('mode').value=r.subtipo||'intermedio'
+  $('mode').onchange=()=>{
+   $('backLabel').hidden=val('mode')==='final'
+   $('back').required=!$('backLabel').hidden
+  }
+  $('mode').onchange()
+ }
+}
+function total(list,t){
+ return list.filter(x=>x.tipo===t).reduce((n,x)=>n+(t==='PS'?x.horasCalculadas:1),0)
+}
+function render(){
+ const current=month===iso().slice(0,7),year=month.slice(0,4)
+ const annual=rows.filter(x=>x.fecha.startsWith(year)),monthly=annual.filter(x=>x.mesAnio===month)
+ $('month').textContent=new Date(month+'-01T12:00').toLocaleString('es-MX',{month:'long',year:'numeric'})
+ $('annual').textContent='Resumen anual · '+year
+ $('stats').textContent=Object.entries(types).map(([t,name])=>name+' · '+total(annual,t)+(t==='PS'?' h':t==='PE'?' / 12':'')).join('   |   ')
+ $('cards').replaceChildren()
+ for(const [t,label,max] of [['R','Retardos',5],['PS','Pases',6],['PE','Económicos',2],['A','Ausencias',0]]){
+  const card=document.createElement('article'),count=total(monthly,t)
+  card.innerHTML=`<span>${label}</span><b>${count}${max?' / '+max:''}${t==='PS'?' h':''}</b>`
+  if(max)card.innerHTML+=`<progress value="${count}" max="${max}" aria-label="${label}"></progress>`
+  if(t==='PS'&&current)card.innerHTML+=`<small>Hoy · ${total(monthly.filter(x=>x.fecha===iso()),t)} / 2 h</small>`
+  if(t==='PE')card.innerHTML+=`<small>Año · ${total(annual,t)} / 12</small>`
+  if(current)button(card,'+ Registrar',async()=>{
+   if(t!=='R')return edit(t)
+   const r={tipo:t,tarjeta:user.tarjeta,turno:schedule(user),fecha:iso(),comprobado:false}
+   await change(r,(s,list)=>s.add(validate(r,list)))
+  })
+  $('cards').append(card)
+ }
+ const list=$('list'),filter=val('filter')
+ list.replaceChildren()
+ for(const r of monthly.sort((a,b)=>Number(val('order'))*(a.fecha.localeCompare(b.fecha)||a.id-b.id))){
+  if(filter&&(filter==='pending'?r.tipo==='R'||r.comprobado:r.tipo!==filter))continue
+  const article=document.createElement('article')
+  article.textContent=types[r.tipo]+' · '+r.fecha+(r.tipo==='PS'?` · ${r.horaSalida} – ${r.horaRegreso||r.turno.horaSalida} · ${r.horasCalculadas} h`:'')
+  const actions=document.createElement('div');actions.className='actions'
+  if(r.tipo!=='R')button(actions,r.comprobado?'✓ Comprobado':'Pendiente de RH',()=>change(r,s=>s.put({...r,comprobado:!r.comprobado})),r.comprobado?'':'pending')
+  if(current)button(actions,'Editar',()=>edit(r.tipo,r))
+  button(actions,'Eliminar',async()=>{
+   if(confirm('¿Eliminar '+types[r.tipo]+' del '+r.fecha+'?'))await change(r,s=>s.delete(r.id))
+  },'danger')
+  article.append(actions);list.append(article)
+ }
+ if(!list.children.length)list.textContent='Sin incidencias para esta selección.'
+}
+for(const [t,name] of Object.entries(types))$('filter').add(new Option(name,t))
+$('filter').onchange=$('order').onchange=render
+for(const [id,n] of [['prev',-1],['next',1],['today',0]])$(id).onclick=guard(()=>{
+ const date=new Date(month+'-01T12:00')
+ date.setMonth(date.getMonth()+n)
+ month=iso(n?date:new Date()).slice(0,7)
+ return refresh()
+})
+async function update(u,patch,replacement){
+ check(u===user,'Sesión vencida')
+ const updated={...u,...patch,revision:crypto.randomUUID()}
+ await write(u,(profiles,store,data)=>{
+  profiles.put(updated)
+  if(replacement){
+   for(const r of data)store.delete(r.id)
+   for(const r of replacement)store.add(r)
+  }else for(const r of snapshot(data,u))store.put(r)
+ })
+ if(user===u){user=updated;await refresh();notice('Cambios guardados')}
+}
+$('settings').onclick=()=>{
+ const u=user
+ modal('Ajustes','<small>ARCO 2.0 · Datos locales en este navegador</small>')
+ const menu=(name,fn)=>button($('fields'),name,fn)
+ menu('Jornada y horario',()=>{
+  modal('Solo para registros nuevos',`<label>Jornada<select id="shift">${$('jornada').innerHTML}</select></label><label>Entrada<input type="time" id="start" value="${u.horaEntrada}" required></label><label>Salida<input type="time" id="end" value="${u.horaSalida}" required></label>`,()=>update(u,schedule({jornada:val('shift'),horaEntrada:val('start'),horaSalida:val('end')})))
+  $('shift').value=u.jornada
+ })
+ menu('Cambiar PIN',()=>modal('Cambiar PIN','<label>PIN actual<input type="password" id="old" required></label>'+pinField,async()=>{
+  await verify(u,val('old'));await update(u,await pinData(val('newPin'),u.tarjeta))
+ }))
+ const password='<label>Contraseña de respaldo<input type="password" id="pass" minlength="10" required></label><small>Mínimo 10 caracteres. Si la pierdes, no se puede recuperar.</small>'
+ menu('Exportar respaldo',()=>modal('Exportar respaldo',password+'<label>Repetir contraseña<input id="repeat" type="password" required></label>',async()=>{
+  check(val('pass')===val('repeat'),'Las contraseñas no coinciden')
+  await refresh()
+  check(u===user,'Sesión vencida')
+  const data=await backup(u,rows,val('pass'))
+  check(u===user,'Sesión vencida')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+  link.download='ARCO-'+iso()+'.json';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  localStorage.setItem('backup-'+u.tarjeta,iso())
+ }))
+ menu('Restaurar respaldo',()=>modal('Restaurar respaldo','<label>Archivo de esta tarjeta<input type="file" id="file" accept=".json" required></label>'+password,async()=>{
+  let result
+  try{result=await restore(await $('file').files[0].text(),val('pass'),u)}
+  catch{throw Error('Comprueba el archivo, la tarjeta y la contraseña. No se modificaron datos.')}
+  if(confirm(`¿Reemplazar TODO el historial y horario de la tarjeta ${u.tarjeta} por ${result.rows.length} registros? Conserva antes una copia actual.`))await update(u,result.profile,result.rows)
+ }))
+ $('fields').append('Última exportación · '+(localStorage.getItem('backup-'+u.tarjeta)||'Ninguna'))
+}
+try{
+ await open()
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('controllerchange',()=>notice('Actualización disponible. Recarga cuando termines.'))
+  navigator.serviceWorker.register('./sw.js').catch(()=>notice('Modo sin conexión no disponible'))
+ }
+}catch{notice('No se pudo abrir IndexedDB. Comprueba el almacenamiento local.')}
+
+
+===== index.html =====
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#104c52">
+  <title>ARCO - Incidencias laborales</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="authView" class="auth-shell">
+    <section class="brand-panel">
+      <div class="brand-mark">A</div>
+      <h1>ARCO</h1>
+      <p>Agenda de incidencias laborales</p>
+    </section>
+
+    <section class="auth-card" aria-label="Acceso a ARCO">
+      <div id="loginPanel">
+        <h2>Iniciar sesión</h2>
+        <form id="loginForm" novalidate>
+          <label>Número de tarjeta
+            <input id="loginTarjeta" name="tarjeta" inputmode="numeric" autocomplete="username" required>
+          </label>
+          <label>PIN de 6 dígitos
+            <input id="loginPin" placeholder="O PIN anterior de 4" name="pin" type="password" inputmode="numeric" minlength="4" maxlength="6" autocomplete="current-password" required>
+          </label>
+          <p id="loginError" class="form-error" role="alert"></p>
+          <button class="primary" type="submit">Entrar</button>
+        </form>
+        <button id="showRegister" class="link-button" type="button">Crear perfil local</button>
+      </div>
+
+      <div id="registerPanel" hidden>
+        <h2>Crear perfil</h2>
+        <form id="registerForm">
+          <label>Jornada
+            <select id="jornada" required>
+              <option value="Lunes a Viernes">Lunes a Viernes</option>
+              <option value="Fin de Semana">Fin de Semana</option>
+              <option value="Nocturno A">Nocturno A</option>
+              <option value="Nocturno B">Nocturno B</option>
+            </select>
+          </label>
+          <label>Número de tarjeta
+            <input id="registerTarjeta" inputmode="numeric" autocomplete="username" required>
+          </label>
+          <div class="two-columns">
+            <label>Hora de entrada
+              <input id="horaEntrada" type="time" value="08:00" required>
+            </label>
+            <label>Hora de salida
+              <input id="horaSalida" type="time" value="16:00" required>
+            </label>
+          </div>
+          <label>PIN de 6 dígitos
+            <input id="registerPin" type="password" inputmode="numeric" minlength="6" maxlength="6" autocomplete="new-password" required>
+          </label>
+          <p class="privacy">No se solicitan datos personales. No se guardan datos en el servidor, toda la información se guarda en su teléfono o computadora.</p>
+          <p id="registerError" class="form-error" role="alert"></p>
+          <button class="primary" type="submit">Crear perfil</button>
+        </form>
+        <button id="showLogin" class="link-button" type="button">Ya tengo perfil</button>
+      </div>
+    </section>
+  </main>
+
+<main id="home" hidden>
+<header><b>ARCO</b><span id="card"></span><button id="settings">Ajustes</button><button id="exit">Salir</button></header>
+<nav><button id="prev" aria-label="Anterior">‹</button><h2 id="month"></h2><button id="next" aria-label="Siguiente">›</button></nav>
+<center><button id="today">Mes actual</button></center>
+<section id="cards"></section>
+<details><summary id="annual"></summary><p id="stats"></p></details>
+<h2>Historial</h2>
+<div class="two-columns"><select id="filter" aria-label="Filtro"><option value="">Todas las incidencias</option><option value="pending">Pendientes de RH</option></select><select id="order" aria-label="Orden"><option value="-1">Más recientes</option><option value="1">Más antiguas</option></select></div>
+<section id="list"></section>
+</main>
+<dialog id="modal" aria-labelledby="title"><form id="editor"><h2 id="title"></h2><div id="fields"></div>
+<p role="alert" id="error"></p><button class="primary" id="save">Guardar</button>
+<button type="button" id="cancel">Cerrar</button></form></dialog>
+<p id="notice" role="status" hidden></p>
+<script type="module" src="app.js"></script></body></html>
+
+===== manifest.webmanifest =====
+{"name":"ARCO · Agenda de incidencias","short_name":"ARCO","lang":"es","start_url":"./","scope":"./","display":"standalone","background_color":"#f2f6f6","theme_color":"#104c52","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}
+
+===== rules.mjs =====
+
+const JORNADA_DIAS = {
+  "Lunes a Viernes": [1, 2, 3, 4, 5],
+  "Fin de Semana": [0, 6],
+  "Nocturno A": [1, 3, 5],
+  "Nocturno B": [2, 4, 6]
+};
+export const shifts=JORNADA_DIAS
+export const types={R:'Retardo',PS:'Pase de salida',PE:'Permiso económico',A:'Ausencia'}
+export function check(ok,msg){if(!ok)throw Error(msg)}
+export function iso(d=new Date()){return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+export function validDate(d){return /^\d{4}-\d\d-\d\d$/.test(d)&&iso(new Date(d+'T12:00'))===d}
+export function time(t){
+ check(/^([01]\d|2[0-3]):[0-5]\d$/.test(t),'Hora inválida')
+ return Number(t.slice(0,2))*60+Number(t.slice(3))
+}
+export function schedule({jornada,horaEntrada,horaSalida}){
+ check(Object.hasOwn(shifts,jornada)&&time(horaEntrada)!==time(horaSalida),'Revisa tu jornada y horario')
+ return {jornada,horaEntrada,horaSalida}
+}
+export function interval(r){
+ const s=schedule(r.turno), start=time(s.horaEntrada), end=time(s.horaSalida)
+ const exit=time(r.horaSalida), night=end<start
+ const day=new Date(r.fecha+'T12:00').getDay()
+ const previous=night&&exit<end
+ const finish=end+(night&&!previous?1440:0)
+ check(shifts[s.jornada].includes((day+7-Number(previous))%7)&&exit>=(previous?0:start)&&exit<finish,'Salida fuera de jornada')
+ let back=finish
+ if(r.subtipo==='intermedio'){
+   back=time(r.horaRegreso)
+   if(back<exit&&finish>=1440)back+=1440
+ }
+ check(back>exit&&back<=finish,'Regreso fuera de jornada o anterior a la salida')
+ check(back-exit<=120,'El pase supera las 2 horas')
+ const a=Date.parse(r.fecha)/60000+exit
+ return [a,a+back-exit]
+}
+export function validate(r,others,today=iso()){
+ const month=today.slice(0,7)
+ check(validDate(r.fecha)&&r.fecha.startsWith(month),'Solo puedes registrar en el mes actual')
+ r.mesAnio=month
+ const same=others.filter(x=>x.tipo===r.tipo)
+ const monthly=same.filter(x=>x.mesAnio===month)
+ const daily=monthly.filter(x=>x.fecha===r.fecha)
+ if(r.tipo==='R')check(monthly.length<5,'Máximo 5 retardos por mes')
+ else if(r.tipo==='PS'){
+   const [a,b]=interval(r)
+   r.horasCalculadas=Math.ceil((b-a)/30)/2
+   for(const x of same){
+     const c=Date.parse(x.fecha)/60000+time(x.horaSalida)
+     const end=x.subtipo==='final'?x.turno.horaSalida:x.horaRegreso
+     const d=c+(time(end)-time(x.horaSalida)+1440)%1440
+     check(b<=c||a>=d,'El pase coincide con otro registrado')
+   }
+   const total=list=>list.reduce((n,x)=>n+Number(x.horasCalculadas),r.horasCalculadas)
+   check(total(daily)<=2&&total(monthly)<=6,'Máximo 2 h diarias y 6 h mensuales')
+ }else{
+   check(!others.some(x=>['PE','A'].includes(x.tipo)&&x.fecha===r.fecha),'Ya existe una ausencia o permiso ese día')
+   if(r.tipo==='PE')check(monthly.length<2&&same.filter(x=>x.fecha.slice(0,4)===month.slice(0,4)).length<12,'Máximo 2 permisos al mes y 12 al año')
+   else check(shifts[r.turno.jornada].includes(new Date(r.fecha+'T12:00').getDay()),'Día fuera de jornada')
+ }
+ return r
+}
+
+===== security.mjs =====
+import {schedule,check,types,time,validDate} from './rules.mjs'
+const bytes=new TextEncoder(), random=n=>crypto.getRandomValues(new Uint8Array(n))
+const encode=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join('')
+const decode=s=>new Uint8Array(s.match(/../g).map(v=>parseInt(v,16)))
+async function derive(secret,salt){
+ const base=await crypto.subtle.importKey('raw',bytes.encode(secret),'PBKDF2',false,['deriveBits'])
+ return crypto.subtle.deriveBits({name:'PBKDF2',salt:decode(salt),iterations:600000,hash:'SHA-256'},base,256)
+}
+export async function pinData(pin,card,salt=encode(random(16))){
+ check(/^\d{6}$/.test(pin)&&pin!==card,'Usa seis dígitos distintos de tu número de tarjeta')
+ return {salt,pinHash:encode(await derive(pin,salt))}
+}
+export async function verify(u,pin){
+ const hash=u.salt?encode(await derive(pin,u.salt)):encode(await crypto.subtle.digest('SHA-256',bytes.encode(pin)))
+ check(hash===u.pinHash,'Tarjeta o PIN incorrectos')
+}
+async function key(pass,salt){
+ check(pass.length>=10,'Usa una contraseña de al menos 10 caracteres')
+ return crypto.subtle.importKey('raw',await derive(pass,salt),'AES-GCM',false,['encrypt','decrypt'])
+}
+export async function backup(user,rows,pass){
+ const salt=encode(random(16)),iv=random(12)
+ const data={tarjeta:user.tarjeta,...schedule(user),rows}
+ const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),bytes.encode(JSON.stringify(data)))
+ return JSON.stringify({version:1,salt,iv:encode(iv),cipher:encode(cipher)})
+}
+export async function restore(text,pass,user){
+ const {version,salt,iv,cipher}=JSON.parse(text)
+ check(version===1&&/^[a-f0-9]{32}$/.test(salt)&&/^[a-f0-9]{24}$/.test(iv)&&/^([a-f0-9]{2})+$/.test(cipher),'Formato inválido')
+ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv)},await key(pass,salt),decode(cipher))
+ const data=JSON.parse(new TextDecoder().decode(raw))
+ check(data.tarjeta===user.tarjeta&&Array.isArray(data.rows),'Tarjeta incorrecta')
+ const rows=data.rows.map(x=>{
+   check(x.tarjeta===user.tarjeta&&Object.hasOwn(types,x.tipo)&&validDate(x.fecha)&&x.mesAnio===x.fecha.slice(0,7)&&typeof x.comprobado==='boolean','Registro inválido')
+   const r={tarjeta:user.tarjeta,tipo:x.tipo,fecha:x.fecha,mesAnio:x.mesAnio,comprobado:x.comprobado,turno:schedule(x.turno)}
+   if(x.tipo==='PS'){
+     check(['intermedio','final'].includes(x.subtipo)&&[.5,1,1.5,2].includes(x.horasCalculadas),'Pase inválido')
+     time(x.horaSalida)
+     if(x.subtipo==='intermedio')time(x.horaRegreso)
+     Object.assign(r,{horaSalida:x.horaSalida,horaRegreso:x.subtipo==='final'?'':x.horaRegreso,subtipo:x.subtipo,horasCalculadas:x.horasCalculadas})
+   }
+   return r
+ })
+ return {profile:schedule(data),rows}
+}
+
+===== storage.mjs =====
+"use strict";
+
+const DB_NAME = "arcos_db";
+const DB_VERSION = 1;
+let db;
+
+async function connect() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("usuarios")) {
+        database.createObjectStore("usuarios", { keyPath: "tarjeta" });
+      }
+      if (!database.objectStoreNames.contains("incidencias")) {
+        const store = database.createObjectStore("incidencias", { keyPath: "id", autoIncrement: true });
+        store.createIndex("tarjeta", "tarjeta", { unique: false });
+        store.createIndex("tipo", "tipo", { unique: false });
+        store.createIndex("mesAnio", "mesAnio", { unique: false });
+        store.createIndex("comprobado", "comprobado", { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function transaction(storeNames, mode = "readonly") {
+  return db.transaction(storeNames, mode);
+}
+
+function requestValue(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function open(){db=await connect()}
+export async function read(card){
+ const tx=transaction(['usuarios','incidencias'])
+ return Promise.all([requestValue(tx.objectStore('usuarios').get(card)),requestValue(tx.objectStore('incidencias').index('tarjeta').getAll(card))])
+}
+// Serialize validation and writes, including simultaneous tabs.
+export function write(user,change){
+ return new Promise((resolve,reject)=>{
+ const tx=transaction(['usuarios','incidencias'],'readwrite')
+ const users=tx.objectStore('usuarios'), rows=tx.objectStore('incidencias')
+ const profile=users.get(user.tarjeta), records=rows.index('tarjeta').getAll(user.tarjeta)
+ tx.oncomplete=()=>resolve()
+ tx.onabort=()=>reject(tx.error||Error('No se guardaron los cambios'))
+ records.onsuccess=()=>{
+   try{
+     if(profile.result?.pinHash!==user.pinHash||profile.result?.revision!==user.revision)throw Error('El perfil cambió. Vuelve a entrar.')
+     change(users,rows,records.result)
+   }catch(e){reject(e);tx.abort()}
+ }
+ })
+}
+
+===== styles.css =====
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:#f2f6f6;color:#193840;font:16px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px 14px 60px}
+.auth-shell{max-width:440px;margin:5vh auto}
+.brand-panel{text-align:center;color:#104c52}.brand-mark{display:none}
+h1,header b{font-size:28px;letter-spacing:3px;margin:0}h2{font-size:21px}
+.auth-card,article,details,dialog{background:white;border:1px solid #dce7e7;border-radius:18px;padding:18px;box-shadow:0 5px 20px #10384106}
+dialog{width:min(92%,450px);color:inherit}dialog::backdrop{background:#102e3999}
+form,#fields,label{display:grid;gap:10px}label{gap:4px;font-weight:600}
+input,select,button{min-width:0;max-width:100%;font:inherit;border:1px solid #cadae0;padding:10px;border-radius:10px;background:white;color:inherit;min-height:44px}
+input,select{width:100%}button,summary{cursor:pointer;font-size:14px;font-weight:650}
+button{color:#10565a;border:0;background:#e4f3f1}button:hover{filter:brightness(.95)}
+.primary{background:#10565a;color:white}.link-button{background:transparent;width:100%}
+header,nav,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header span{flex:1;overflow-wrap:anywhere;font-size:14px}
+nav{justify-content:space-between;margin-top:16px}nav button{font-size:26px;padding:0;width:44px}nav h2:first-letter{text-transform:uppercase}
+#cards,.two-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#cards{margin:16px 0}#cards article{display:flex;flex-direction:column;gap:8px;padding:14px}
+#cards b{font-size:clamp(18px,4vw,26px)}#cards button{margin-top:auto}
+progress{width:100%;accent-color:#15867c;height:10px}
+small,.privacy{font-size:13px;color:#50696e}
+#list article{margin-top:10px}.actions{margin-top:10px}.pending{background:#fff0dc;color:#883900}
+[role=alert],.danger{color:#a32a34}p:empty{display:none}
+#notice{position:fixed;bottom:12px;left:5%;width:90%;background:#103841;color:white;border-radius:12px;text-align:center;padding:16px}
+
+===== sw.js =====
+const prefix='arco:'+self.registration.scope
+const version=prefix+'2.0.0'
+const assets=['./','index.html','app.js','styles.css','security.mjs','storage.mjs','rules.mjs','manifest.webmanifest','icon-192.png','icon-512.png']
+self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets)).then(()=>self.skipWaiting()))
+self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
+self.onfetch=e=>{
+ if(e.request.method==='GET'&&assets.some(path=>new URL(path,self.registration.scope).href===e.request.url))
+ e.respondWith(caches.open(version).then(c=>c.match(e.request)).then(hit=>hit||fetch(e.request)))
+}
+
+===== tests/browser.py =====
+import http.server,threading
+server=http.server.ThreadingHTTPServer(("127.0.0.1",0),http.server.SimpleHTTPRequestHandler)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+from playwright.sync_api import sync_playwright
+import hashlib,os,tempfile
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
+ b=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM","/usr/bin/chromium"),args=['--no-sandbox'])
+ p=b.new_page(viewport={'width':360,'height':780})
+ p.set_default_timeout(3500)
+ p.on('pageerror',lambda e:print('ERROR',e))
+ p.on('dialog',lambda d:d.accept())
+ p.goto(f"http://127.0.0.1:{server.server_port}/")
+ p.wait_for_function("navigator.serviceWorker.controller !== null")
+ p.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+ click=lambda id:p.click('#'+id)
+ fill=lambda id,v:p.fill('#'+id,v)
+ def login(pin):
+  fill('loginTarjeta','123')
+  fill('loginPin',pin)
+  click('loginForm button')
+ p.evaluate("""async hash=>{
+ const db=await new Promise(resolve=>{let req=indexedDB.open('arcos_db');req.onsuccess=()=>resolve(req.result)})
+ const tx=db.transaction(['usuarios','incidencias'],'readwrite')
+ tx.objectStore('usuarios').add({tarjeta:'123',jornada:'Lunes a Viernes',horaEntrada:'08:00',horaSalida:'16:00',pinHash:hash})
+ tx.objectStore('incidencias').add({tarjeta:'123',tipo:'PE',fecha:'2024-02-14',mesAnio:'2024-02',comprobado:false})
+ }""",hashlib.sha256(b'4321').hexdigest())
+ login('4321')
+ fill('newPin','123456');click('save')
+ p.wait_for_selector('#fields button')
+ click('cancel')
+ click('cards button')
+ p.wait_for_selector('.actions')
+ assert p.evaluate('document.body.scrollWidth<=innerWidth')
+ def settings(label):
+  click('settings');p.get_by_text(label,exact=True).click()
+ settings('Exportar respaldo')
+ fill('pass','contraseña prueba');fill('repeat','contraseña prueba')
+ with p.expect_download() as d:click('save')
+ d.value.save_as(tmp+'/copy.json')
+ p.get_by_text('Eliminar',exact=True).click()
+ p.wait_for_selector('.actions',state='detached')
+ settings('Restaurar respaldo')
+ p.set_input_files('#file',tmp+'/copy.json')
+ fill('pass','contraseña prueba');click('save')
+ p.wait_for_selector('.actions')
+ click('exit')
+ p.context.set_offline(True)
+ p.reload()
+ login('123456')
+ p.wait_for_selector('#fields button')
+ click('cancel')
+ p.wait_for_selector('.actions')
+ p.set_viewport_size({'width':1280,'height':800})
+ assert p.evaluate('document.body.scrollWidth<=innerWidth')
+ click('exit')
+ click('showRegister')
+ fill('registerTarjeta','777');fill('registerPin','123456');click('registerForm button')
+ p.wait_for_selector('#loginPanel')
+ fill('loginPin','123456');click('loginForm button')
+ p.wait_for_selector('#cards article')
+ assert not p.locator('.actions').count()
+ click("cards button")
+ p.get_by_text("Editar",exact=True).click()
+ click("save")
+ p.wait_for_selector("#modal",state="hidden")
+ settings("Jornada y horario")
+ fill("start","07:00");click("save")
+ p.wait_for_selector("#modal",state="hidden")
+ click("cards button")
+ p.wait_for_selector("#list article:nth-child(2)")
+ assert p.evaluate("""async()=>{const db=await new Promise(done=>{let r=indexedDB.open("arcos_db");r.onsuccess=()=>done(r.result)});return await new Promise(done=>{const r=db.transaction("incidencias").objectStore("incidencias").index("tarjeta").getAll("777");r.onsuccess=()=>done(r.result.map(x=>x.turno.horaEntrada))})}""")==["08:00","07:00"]
+ settings("Cambiar PIN")
+ fill("old","123456");fill("newPin","654321");click("save")
+ p.wait_for_selector("#modal",state="hidden")
+ p.evaluate("()=>{const now=Date.now();Date.now=()=>now+901000}")
+ p.wait_for_selector("#loginPanel")
+ fill("loginTarjeta","777");fill("loginPin","654321");click("loginForm button")
+ p.wait_for_selector("#home")
+ print('OK: migración, recordatorio, respaldo, restauración, sin red, dos perfiles, 360 y 1280 px')
+ b.close()
+
+===== tests/rules.test.mjs =====
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {validate} from '../rules.mjs'
+import {backup,restore} from '../security.mjs'
+const turno={jornada:'Lunes a Viernes',horaEntrada:'08:00',horaSalida:'16:00'}
+const base={fecha:'2026-06-01',tipo:'PS',turno,subtipo:'intermedio',horaSalida:'09:00',horaRegreso:'09:31',comprobado:false,tarjeta:'1'}
+const run=(patch={},others=[])=>validate({...base,...patch},others,base.fecha)
+const reject=(patch,list)=>assert.throws(()=>run(patch,list))
+test('redondeo y máximo',()=>{
+ for(const [horaRegreso,n] of [['09:01',.5],['09:30',.5],['09:31',1],['11:00',2]])assert.equal(run({horaRegreso}).horasCalculadas,n)
+ reject({horaRegreso:'11:01'})
+})
+test('horario y fin de jornada',()=>{
+ reject({horaRegreso:'08:00'});reject({horaSalida:'07:59'})
+ reject({fecha:'2026-06-07'})
+ assert.equal(run({subtipo:'final',horaSalida:'15:00'}).horasCalculadas,1)
+})
+test('fecha real de turno nocturno',()=>{
+ const turn={jornada:'Nocturno A',horaEntrada:'20:00',horaSalida:'08:00'}
+ const r=run({turno:turn,fecha:'2026-06-02',horaSalida:'03:00',horaRegreso:'03:50'})
+ assert.equal(r.fecha,'2026-06-02')
+ assert.equal(run({turno:turn,horaSalida:'23:30',horaRegreso:'00:15'}).horasCalculadas,1)
+ reject({turno:turn,horaSalida:'03:00',horaRegreso:'04:00'})
+})
+test('varios pases, solapamientos y topes',()=>{
+ const first=run()
+ reject({},[first])
+ const second=run({horaSalida:'11:00',horaRegreso:'12:00'},[first])
+ reject({horaSalida:'13:00',horaRegreso:'13:01'},[first,second])
+ reject({},[2,3,4].map(i=>run({fecha:'2026-06-0'+i,horaRegreso:'11:00'})))
+})
+test('ausencias, permisos y meses',()=>{
+ reject({tipo:'A'},[run({tipo:'PE'})]);reject({tipo:'PE'},[run({tipo:'A'})])
+ reject({tipo:'PE',fecha:'2026-05-31'})
+ reject({tipo:'A',fecha:'2026-06-07'})
+ reject({tipo:'PE'},[2,3].map(i=>run({tipo:'PE',fecha:'2026-06-0'+i})))
+ reject({tipo:'PE',fecha:'2026-06-03'},Array.from({length:12},(_,i)=>({tipo:'PE',fecha:'2026-0'+(1+Math.floor(i/2))+'-0'+(1+i%2)})))
+ reject({tipo:'R'},Array(5).fill(run({tipo:'R'})))
+})
+test('respaldo individual autenticado',async()=>{
+ const u={...turno,tarjeta:'1'},pass='clave de prueba'
+ const text=await backup(u,[run()],pass)
+ assert.equal((await restore(text,pass,u)).rows.length,1)
+ await assert.rejects(restore(text,pass+'x',u))
+ await assert.rejects(restore(text,pass,{tarjeta:'2'}))
+ const x=JSON.parse(text);x.cipher=x.cipher.slice(2)
+ await assert.rejects(restore(JSON.stringify(x),pass,u))
+})
+

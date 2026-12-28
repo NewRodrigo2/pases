@@ -11,7 +11,7 @@
   <main id="authView" class="auth-shell">
     <section class="brand-panel">
       <div class="brand-mark">A</div>
-      <h1>ARCOS</h1>
+      <h1>ARCO</h1>
       <p>Agenda de incidencias laborales</p>
     </section>
 
@@ -43,7 +43,7 @@
             </select>
           </label>
           <label>Número de tarjeta
-            <input id="registerTarjeta" inputmode="numeric" autocomplete="username" required>
+            <input id="registerTarjeta" value="0" inputmode="numeric" autocomplete="username" required>
           </label>
           <div class="two-columns">
             <label>Hora de entrada
@@ -152,8 +152,17 @@
     </div>
   </div>
 
+  <div id="betaBackdrop" class="modal-backdrop beta" hidden>
+    <section class="modal beta-modal" role="dialog" aria-modal="true" aria-labelledby="betaTitle">
+      <h2 id="betaTitle">ARCO | Versión Beta</h2>
+      <div id="betaBody"></div>
+      <button id="betaAccept" class="primary" type="button">Aceptar y continuar</button>
+    </section>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <footer class="credit"><b>Desarrollado por RODRIGO ROMERO MARTIN DEL CAMPO, Hospital Comunitario de Tamazula</b></footer>
+  <script src="beta.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

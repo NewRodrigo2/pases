@@ -262,6 +262,13 @@ input, select {
 }
 .reminder-message.previous { background: #7a5a10; }
 
+.beta { z-index: 50; background: rgba(13,37,57,.6); }
+.beta-modal { width: min(520px, 100%); line-height: 1.5; }
+.beta-modal h2 { margin: 0 0 12px; }
+.beta-modal p { margin: 10px 0; }
+.beta-modal ul { margin: 6px 0 10px; padding-left: 20px; }
+.beta-modal .primary { width: 100%; margin-top: 8px; }
+
 button:disabled {
   opacity: .45;
   cursor: not-allowed;

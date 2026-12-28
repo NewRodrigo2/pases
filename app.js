@@ -610,6 +610,7 @@ function logout() {
 }
 
 async function initialize() {
+  if (window.ARCOS_BETA) await window.ARCOS_BETA.gate();
   db = await openDatabase();
   $("#registerForm").addEventListener("submit", registerUser);
   $("#loginForm").addEventListener("submit", login);
