@@ -3,15 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1f4d7a">
+  <meta name="theme-color" content="#104c52">
   <title>ARCO - Incidencias laborales</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main id="authView" class="auth-shell">
     <section class="brand-panel">
       <div class="brand-mark">A</div>
-      <h1>ARCOS</h1>
+      <h1>ARCO</h1>
       <p>Agenda de incidencias laborales</p>
     </section>
 
@@ -22,8 +24,8 @@
           <label>Número de tarjeta
             <input id="loginTarjeta" name="tarjeta" inputmode="numeric" autocomplete="username" required>
           </label>
-          <label>PIN de 4 dígitos
-            <input id="loginPin" name="pin" type="password" inputmode="numeric" minlength="4" maxlength="4" autocomplete="current-password" required>
+          <label>PIN de 6 dígitos
+            <input id="loginPin" placeholder="O PIN anterior de 4" name="pin" type="password" inputmode="numeric" minlength="4" maxlength="6" autocomplete="current-password" required>
           </label>
           <p id="loginError" class="form-error" role="alert"></p>
           <button class="primary" type="submit">Entrar</button>
@@ -33,7 +35,7 @@
 
       <div id="registerPanel" hidden>
         <h2>Crear perfil</h2>
-        <form id="registerForm" novalidate>
+        <form id="registerForm">
           <label>Jornada
             <select id="jornada" required>
               <option value="Lunes a Viernes">Lunes a Viernes</option>
@@ -47,14 +49,14 @@
           </label>
           <div class="two-columns">
             <label>Hora de entrada
-              <input id="horaEntrada" type="time" value="12:00" required>
+              <input id="horaEntrada" type="time" value="08:00" required>
             </label>
             <label>Hora de salida
-              <input id="horaSalida" type="time" value="12:00" required>
+              <input id="horaSalida" type="time" value="16:00" required>
             </label>
           </div>
-          <label>PIN de 4 dígitos
-            <input id="registerPin" type="password" inputmode="numeric" minlength="4" maxlength="4" autocomplete="new-password" required>
+          <label>PIN de 6 dígitos
+            <input id="registerPin" type="password" inputmode="numeric" minlength="6" maxlength="6" autocomplete="new-password" required>
           </label>
           <p class="privacy">No se solicitan datos personales. No se guardan datos en el servidor, toda la información se guarda en su teléfono o computadora.</p>
           <p id="registerError" class="form-error" role="alert"></p>
@@ -65,95 +67,18 @@
     </section>
   </main>
 
-  <main id="appView" class="app-shell" hidden>
-    <header class="topbar">
-      <div>
-        <p class="eyebrow">ARCO</p>
-        <h1 id="welcomeTitle">Mis incidencias</h1>
-      </div>
-      <button id="logoutButton" class="secondary" type="button">Cerrar sesión</button>
-    </header>
-
-    <nav class="month-nav" aria-label="Mes seleccionado">
-      <button id="previousMonth" type="button" aria-label="Mes anterior">‹</button>
-      <strong id="monthLabel"></strong>
-      <button id="nextMonth" type="button" aria-label="Mes siguiente">›</button>
-    </nav>
-
-    <section class="summary-grid" aria-label="Resumen mensual">
-      <article class="summary-card retardos">
-        <span>Retardos</span>
-        <strong id="retardosTotal">0 / 5</strong>
-      </article>
-      <article class="summary-card pases">
-        <span>Pases de salida</span>
-        <strong id="pasesTotal">0 / 6 h</strong>
-        <span id="pasesHoy">Hoy: 0 / 2 h</span>
-      </article>
-      <article class="summary-card pe">
-        <span>Permisos económicos</span>
-        <strong id="peTotal">0 / 2</strong>
-        <span id="peAnio">0 / 12 este año</span>
-      </article>
-      <article class="summary-card ausencias">
-        <span>Ausencias</span>
-        <strong id="ausenciasTotal">0</strong>
-      </article>
-    </section>
-
-    <section class="actions-card">
-      <h2>Registrar</h2>
-      <div class="action-grid">
-        <div class="action-group">
-          <strong>Retardo</strong>
-          <div class="button-row">
-            <button id="addRetardo" class="primary" type="button">Sumar retardo</button>
-            <button id="removeRetardo" class="secondary" type="button">Restar retardo</button>
-          </div>
-        </div>
-        <button class="action-button" type="button" data-open-modal="ps">Pase de salida</button>
-        <button class="action-button" type="button" data-open-modal="pe">Permiso económico</button>
-        <button class="action-button" type="button" data-open-modal="a">Ausencia</button>
-      </div>
-    </section>
-
-    <section class="lists-grid">
-      <article class="list-card">
-        <h2>Pases de salida</h2>
-        <div id="pasesList" class="record-list"></div>
-      </article>
-      <article class="list-card">
-        <h2>Permisos económicos</h2>
-        <div id="peList" class="record-list"></div>
-      </article>
-      <article class="list-card">
-        <h2>Ausencias</h2>
-        <div id="ausenciasList" class="record-list"></div>
-      </article>
-      <article class="list-card">
-        <h2>Horas utilizadas por día</h2>
-        <div id="horasDiaList" class="record-list"></div>
-      </article>
-    </section>
-  </main>
-
-  <div id="modalBackdrop" class="modal-backdrop" hidden>
-    <section id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <button id="closeModal" class="modal-close" type="button" aria-label="Cerrar">×</button>
-      <h2 id="modalTitle"></h2>
-      <form id="incidenceForm"></form>
-    </section>
-  </div>
-
-  <div id="reminderBackdrop" class="modal-backdrop reminder" hidden>
-    <div class="reminder-stack">
-      <p id="reminderCurrent" class="reminder-message" hidden>Tienes incidencias por comprobar de este mes</p>
-      <p id="reminderPrevious" class="reminder-message previous" hidden>Tienes incidencias por comprobar de meses anteriores</p>
-    </div>
-  </div>
-
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <footer class="credit"><b>Desarrollado por RODRIGO ROMERO MARTIN DEL CAMPO, Hospital Comunitario de Tamazula</b></footer>
-  <script src="app.js"></script>
-</body>
-</html>
+<main id="home" hidden>
+<header><b>ARCO</b><span id="card"></span><button id="settings">Ajustes</button><button id="exit">Salir</button></header>
+<nav><button id="prev" aria-label="Anterior">‹</button><h2 id="month"></h2><button id="next" aria-label="Siguiente">›</button></nav>
+<center><button id="today">Mes actual</button></center>
+<section id="cards"></section>
+<details><summary id="annual"></summary><p id="stats"></p></details>
+<h2>Historial</h2>
+<div class="two-columns"><select id="filter" aria-label="Filtro"><option value="">Todas las incidencias</option><option value="pending">Pendientes de RH</option></select><select id="order" aria-label="Orden"><option value="-1">Más recientes</option><option value="1">Más antiguas</option></select></div>
+<section id="list"></section>
+</main>
+<dialog id="modal" aria-labelledby="title"><form id="editor"><h2 id="title"></h2><div id="fields"></div>
+<p role="alert" id="error"></p><button class="primary" id="save">Guardar</button>
+<button type="button" id="cancel">Cerrar</button></form></dialog>
+<p id="notice" role="status" hidden></p>
+<script type="module" src="app.js"></script></body></html>
