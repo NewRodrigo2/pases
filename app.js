@@ -1,645 +1,264 @@
-"use strict";
 
-const DB_NAME = "arcos_db";
-const DB_VERSION = 1;
-let db;
-let currentUser = null;
-let selectedDate = new Date();
-selectedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-
-const $ = (selector) => document.querySelector(selector);
-
-function openDatabase() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains("usuarios")) {
-        database.createObjectStore("usuarios", { keyPath: "tarjeta" });
-      }
-      if (!database.objectStoreNames.contains("incidencias")) {
-        const store = database.createObjectStore("incidencias", { keyPath: "id", autoIncrement: true });
-        store.createIndex("tarjeta", "tarjeta", { unique: false });
-        store.createIndex("tipo", "tipo", { unique: false });
-        store.createIndex("mesAnio", "mesAnio", { unique: false });
-        store.createIndex("comprobado", "comprobado", { unique: false });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+import {iso,types,check,validate,schedule} from './rules.mjs'
+import {open,read,write} from './storage.mjs'
+import {backup,restore,pinData,verify} from './security.mjs'
+const $=id=>document.getElementById(id), val=id=>$(id).value
+let user,rows=[],month=iso().slice(0,7),submit,last=Date.now(),timer
+function notice(msg){
+ $('notice').hidden=false
+ $('notice').textContent=msg
+ clearTimeout(timer)
+ timer=setTimeout(()=>$('notice').hidden=true,5000)
 }
-
-function transaction(storeNames, mode = "readonly") {
-  return db.transaction(storeNames, mode);
-}
-
-function requestValue(request) {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function hashPin(pin) {
-  const encoded = new TextEncoder().encode(pin);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function todayISO() {
-  const date = new Date();
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
-}
-
-function monthKey(date) {
-  const value = typeof date === "string" ? new Date(`${date}T12:00:00`) : date;
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function formatDate(dateString) {
-  const date = new Date(`${dateString}T12:00:00`);
-  return date.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-function formatMonth(date) {
-  return date.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
-}
-
-function parseTime(time) {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function roundToHalfHour(minutes) {
-  return Math.max(0, Math.ceil(minutes / 30) * 30);
-}
-
-function minutesToFraction(minutes) {
-  const rounded = roundToHalfHour(minutes);
-  const fraction = rounded / 60;
-  if (fraction <= 0) return 0;
-  return Math.min(2, Math.round(fraction * 2) / 2);
-}
-
-function toast(message) {
-  const element = $("#toast");
-  element.textContent = message;
-  element.classList.add("visible");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => element.classList.remove("visible"), 2600);
-}
-
-async function getUser(tarjeta) {
-  return requestValue(transaction("usuarios").objectStore("usuarios").get(tarjeta));
-}
-
-async function getUserRecords() {
-  const index = transaction("incidencias").objectStore("incidencias").index("tarjeta");
-  const records = await requestValue(index.getAll(currentUser.tarjeta));
-  return records;
-}
-
-async function putRecord(record) {
-  return requestValue(transaction("incidencias", "readwrite").objectStore("incidencias").put(record));
-}
-
-async function addRecord(record) {
-  return requestValue(transaction("incidencias", "readwrite").objectStore("incidencias").add(record));
-}
-
-async function deleteRecord(id) {
-  return requestValue(transaction("incidencias", "readwrite").objectStore("incidencias").delete(id));
-}
-
-async function registerUser(event) {
-  event.preventDefault();
-  const tarjeta = $("#registerTarjeta").value.trim();
-  const pin = $("#registerPin").value;
-  const jornada = $("#jornada").value;
-  const horaEntrada = $("#horaEntrada").value;
-  const horaSalida = $("#horaSalida").value;
-  const error = $("#registerError");
-  error.textContent = "";
-
-  if (!/^\d+$/.test(tarjeta)) {
-    error.textContent = "La tarjeta debe contener únicamente números.";
-    return;
+function guard(fn){
+ return async e=>{
+  e?.preventDefault()
+  try{await fn(e)}catch(err){
+   if($('modal').open)$('error').textContent=err.message
+   else notice(err.message)
   }
-  if (!/^\d{4}$/.test(pin)) {
-    error.textContent = "El PIN debe tener exactamente 4 dígitos.";
-    return;
+ }
+}
+function button(parent,title,fn,style=''){
+ const b=document.createElement('button')
+ b.type='button';b.textContent=title;b.className=style;b.onclick=guard(fn)
+ parent.append(b)
+}
+function modal(title,html,fn){
+ $('title').textContent=title
+ $('fields').innerHTML=html
+ $('error').textContent=''
+ $('save').hidden=!fn
+ submit=fn
+ $('modal').showModal()
+}
+$('editor').onsubmit=guard(async()=>{
+ if(!submit||$('save').disabled)return
+ $('save').disabled=true
+ try{
+  const action=submit
+  await action()
+  if(action===submit)$('modal').close()
+ }finally{$('save').disabled=false}
+})
+$('cancel').onclick=()=>$('modal').close()
+$('modal').onclose=()=>{
+ if(!$('modal').open){$('fields').replaceChildren();submit=null}
+}
+const pinField='<label>Nuevo PIN de seis dígitos<input type="password" id="newPin" inputmode="numeric" pattern="[0-9]{6}" required></label>'
+function auth(create){
+ $('registerPanel').hidden=!create
+ $('loginPanel').hidden=create
+}
+$('showRegister').onclick=()=>auth(true)
+$('showLogin').onclick=()=>auth(false)
+$('registerForm').onsubmit=guard(async()=>{
+ const tarjeta=val('registerTarjeta')
+ check(/^\d+$/.test(tarjeta),'Tarjeta numérica requerida')
+ const profile={tarjeta,...schedule({jornada:val('jornada'),horaEntrada:val('horaEntrada'),horaSalida:val('horaSalida')}),...await pinData(val('registerPin'),tarjeta),fechaCreacion:new Date().toISOString()}
+ check(!(await read(tarjeta))[0],'La tarjeta ya existe')
+ await write({tarjeta},store=>store.add(profile))
+ $('registerForm').reset();auth(false)
+ $('loginTarjeta').value=tarjeta
+ notice('Perfil creado. Ingresa con tu PIN.')
+})
+$('loginForm').onsubmit=guard(async()=>{
+ const card=val('loginTarjeta'),pin=val('loginPin')
+ const [profile]=await read(card)
+ check(profile,'Tarjeta o PIN incorrectos')
+ await verify(profile,pin)
+ $('loginForm').reset()
+ if(!profile.salt){
+  modal('Actualiza tu PIN',pinField,async()=>{
+   const updated={...profile,...await pinData(val('newPin'),card)}
+   await write(profile,s=>s.put(updated))
+   $('modal').close()
+   await enter(updated)
+  })
+ }else await enter(profile)
+})
+async function enter(profile){
+ user=profile;last=Date.now()
+ $('card').textContent='Tarjeta '+profile.tarjeta
+ await refresh()
+ if(user!==profile)return
+ $('authView').hidden=true;$('home').hidden=false
+ const currentMonth=iso().slice(0,7)
+ const pending=rows.filter(x=>x.tipo!=='R'&&!x.comprobado)
+ if(pending.length){
+  modal('Pendientes de RH · '+pending.length,'')
+  const groups=[
+   ['Mes actual',pending.filter(x=>x.mesAnio===currentMonth)],
+  ['Meses anteriores',pending.filter(x=>x.mesAnio<currentMonth)],
+  ['Meses posteriores',pending.filter(x=>x.mesAnio>currentMonth)]
+  ]
+  for(const [label,items] of groups){
+   if(!items.length)continue
+   const section=document.createElement('section'),heading=document.createElement('h3')
+   heading.textContent=label+' · '+items.length
+   section.className='pending-group';section.append(heading)
+   for(const r of items.sort((a,b)=>a.fecha.localeCompare(b.fecha))){
+    button(section,r.fecha+' · '+types[r.tipo],()=>{
+     month=r.mesAnio;$('filter').value='pending';render();$('modal').close()
+    })
+   }
+   $('fields').append(section)
   }
-  if (pin === tarjeta) {
-    error.textContent = "El PIN no debe ser igual al número de tarjeta.";
-    return;
+ }
+}
+function exit(){
+ user=null;rows=[];$('home').hidden=true;$('authView').hidden=false
+ $('modal').close();$('fields').replaceChildren()
+ for(const id of ['list','cards','card','stats'])$(id).replaceChildren()
+ month=iso().slice(0,7);$('filter').value=''
+ $('loginForm').reset();$('notice').hidden=true
+}
+$('exit').onclick=exit
+function activity(e){
+ if(Date.now()-last>=900000&&(user||$('modal').open)){
+  e?.preventDefault();e?.stopImmediatePropagation();exit();notice('Sesión cerrada por inactividad')
+ }
+ if(e)last=Date.now()
+}
+for(const event of ['pointerdown','keydown','input','scroll','click'])document.addEventListener(event,activity,true)
+document.addEventListener('visibilitychange',()=>activity())
+setInterval(()=>activity(),1000)
+const snapshot=(list,u)=>list.map(r=>({...r,turno:r.turno||schedule(u)}))
+async function refresh(){
+ const u=user
+ const [profile,data]=await read(u.tarjeta)
+ if(u!==user)return
+ if(profile.pinHash!==u.pinHash||profile.revision!==u.revision)return exit()
+ rows=snapshot(data,u);render()
+}
+async function change(r,update){
+ const u=user
+ await write(u,(_,store,data)=>{
+  const list=snapshot(data,u)
+  if(r.id)check(JSON.stringify(list.find(x=>x.id===r.id))===JSON.stringify(r),'El registro cambió. Actualiza el historial.')
+  update(store,list.filter(x=>x.id!==r.id))
+ })
+ if(user===u)await refresh()
+}
+function edit(tipo,old){
+ const r=old||{tipo,tarjeta:user.tarjeta,fecha:iso(),turno:schedule(user),comprobado:false}
+ const date=new Date(month+'-01T12:00')
+ date.setMonth(date.getMonth()+1,0)
+ let html=`<label>Fecha<input id="date" type="date" value="${r.fecha}" min="${month}-01" max="${iso(date)}" required ${!old&&['PS','R'].includes(tipo)?'readonly':''}></label>`
+ if(tipo==='PS')html+=`<label>Tipo<select id="mode"><option value="intermedio">Intermedio</option><option value="final">Al final de jornada</option></select></label>
+ <small>${r.turno.jornada} · ${r.turno.horaEntrada} – ${r.turno.horaSalida}</small>
+ <label>Salida<input id="out" type="time" required value="${r.horaSalida||''}"></label>
+ <label id="backLabel">Regreso<input id="back" type="time" value="${r.horaRegreso||''}"></label>`
+ modal((old?'Editar · ':'Registrar · ')+types[tipo],html,async()=>{
+  const record={...r,fecha:val('date')}
+  if(tipo==='PS')Object.assign(record,{subtipo:val('mode'),horaSalida:val('out'),horaRegreso:val('mode')==='final'?'':val('back')})
+  await change(r,(store,list)=>store.put(validate(record,list)))
+  notice('Registro guardado')
+ })
+ if(tipo==='PS'){
+  $('mode').value=r.subtipo||'intermedio'
+  $('mode').onchange=()=>{
+   $('backLabel').hidden=val('mode')==='final'
+   $('back').required=!$('backLabel').hidden
   }
-  if (!horaEntrada || !horaSalida) {
-    error.textContent = "Capture las horas de entrada y salida.";
-    return;
-  }
-  if (await getUser(tarjeta)) {
-    error.textContent = "Ya existe un perfil con esa tarjeta.";
-    return;
-  }
-
-  const user = {
-    tarjeta,
-    pinHash: await hashPin(pin),
-    jornada,
-    horaEntrada,
-    horaSalida,
-    fechaCreacion: new Date().toISOString()
-  };
-  await requestValue(transaction("usuarios", "readwrite").objectStore("usuarios").add(user));
-  $("#registerForm").reset();
-  showLogin();
-  toast("Perfil creado. Ya puede iniciar sesión.");
+  $('mode').onchange()
+ }
 }
-
-async function login(event) {
-  event.preventDefault();
-  const tarjeta = $("#loginTarjeta").value.trim();
-  const pin = $("#loginPin").value;
-  const error = $("#loginError");
-  error.textContent = "";
-  if (!/^\d{4}$/.test(pin)) {
-    error.textContent = "Capture el PIN de 4 dígitos.";
-    return;
-  }
-  const user = await getUser(tarjeta);
-  if (!user || user.pinHash !== await hashPin(pin)) {
-    error.textContent = "Tarjeta o PIN incorrectos.";
-    return;
-  }
-  currentUser = user;
-  $("#authView").hidden = true;
-  $("#appView").hidden = false;
-  $("#welcomeTitle").textContent = `Tarjeta ${user.tarjeta}`;
-  $("#loginForm").reset();
-  await refresh();
-  showReminderIfNeeded();
+function total(list,t){
+ return list.filter(x=>x.tipo===t).reduce((n,x)=>n+(t==='PS'?x.horasCalculadas:1),0)
 }
-
-function showLogin() {
-  $("#registerPanel").hidden = true;
-  $("#loginPanel").hidden = false;
-  $("#loginTarjeta").focus();
+function render(){
+ const current=month===iso().slice(0,7),year=month.slice(0,4)
+ const annual=rows.filter(x=>x.fecha.startsWith(year)),monthly=annual.filter(x=>x.mesAnio===month)
+ $('month').textContent=new Date(month+'-01T12:00').toLocaleString('es-MX',{month:'long',year:'numeric'})
+ $('annual').textContent='Resumen anual · '+year
+ $('stats').textContent=Object.entries(types).map(([t,name])=>name+' · '+total(annual,t)+(t==='PS'?' h':t==='PE'?' de 12':'')).join('   |   ')
+ $('cards').replaceChildren()
+ for(const [t,label,max] of [['R','Retardos',5],['PS','Pases',6],['PE','Económicos',2],['A','Ausencias',0]]){
+  const card=document.createElement('article'),count=total(monthly,t)
+  card.innerHTML=`<span>${label}</span><b>${count}${max?' de '+max:''}${t==='PS'?' h':''}</b>`
+  if(max)card.innerHTML+=`<progress value="${count}" max="${max}" aria-label="${label}"></progress>`
+  if(t==='PS'&&current)card.innerHTML+=`<small>Hoy · ${total(monthly.filter(x=>x.fecha===iso()),t)} / 2 h</small>`
+  if(t==='PE')card.innerHTML+=`<small>Año · ${total(annual,t)} de 12</small>`
+  if(current)button(card,'+ Registrar',async()=>{
+   if(t!=='R')return edit(t)
+   const r={tipo:t,tarjeta:user.tarjeta,turno:schedule(user),fecha:iso(),comprobado:false}
+   await change(r,(s,list)=>s.add(validate(r,list)))
+  })
+  $('cards').append(card)
+ }
+ const list=$('list'),filter=val('filter')
+ list.replaceChildren()
+ for(const r of monthly.sort((a,b)=>Number(val('order'))*(a.fecha.localeCompare(b.fecha)||a.id-b.id))){
+  if(filter&&(filter==='pending'?r.tipo==='R'||r.comprobado:r.tipo!==filter))continue
+  const article=document.createElement('article')
+  article.textContent=types[r.tipo]+' · '+r.fecha+(r.tipo==='PS'?` · ${r.horaSalida} – ${r.horaRegreso||r.turno.horaSalida} · ${r.horasCalculadas} h`:'')
+  const actions=document.createElement('div');actions.className='actions'
+  if(r.tipo!=='R')button(actions,r.comprobado?'✓ Comprobado':'Pendiente de RH',()=>change(r,s=>s.put({...r,comprobado:!r.comprobado})),r.comprobado?'':'pending')
+  if(current)button(actions,'Editar',()=>edit(r.tipo,r))
+  button(actions,'Eliminar',async()=>{
+   if(confirm('¿Eliminar '+types[r.tipo]+' del '+r.fecha+'?'))await change(r,s=>s.delete(r.id))
+  },'danger')
+  article.append(actions);list.append(article)
+ }
+ if(!list.children.length)list.textContent='Sin incidencias para esta selección.'
 }
-
-function showRegister() {
-  $("#loginPanel").hidden = true;
-  $("#registerPanel").hidden = false;
-  $("#registerTarjeta").focus();
+for(const [t,name] of Object.entries(types))$('filter').add(new Option(name,t))
+$('filter').onchange=$('order').onchange=render
+for(const [id,n] of [['prev',-1],['next',1],['today',0]])$(id).onclick=guard(()=>{
+ const date=new Date(month+'-01T12:00')
+ date.setMonth(date.getMonth()+n)
+ month=iso(n?date:new Date()).slice(0,7)
+ return refresh()
+})
+async function update(u,patch,replacement){
+ check(u===user,'Sesión vencida')
+ const updated={...u,...patch,revision:crypto.randomUUID()}
+ await write(u,(profiles,store,data)=>{
+  profiles.put(updated)
+  if(replacement){
+   for(const r of data)store.delete(r.id)
+   for(const r of replacement)store.add(r)
+  }else for(const r of snapshot(data,u))store.put(r)
+ })
+ if(user===u){user=updated;await refresh();notice('Cambios guardados')}
 }
-
-async function refresh() {
-  if (!currentUser) return;
-  const records = await getUserRecords();
-  renderSummary(records);
-  renderLists(records);
-  $("#monthLabel").textContent = formatMonth(selectedDate);
-  updateRegistrationButtons();
+$('settings').onclick=()=>{
+ const u=user
+ modal('Ajustes','<small>ARCO 2.0.2 · Datos locales en este navegador</small>')
+ const menu=(name,fn)=>button($('fields'),name,fn)
+ menu('Jornada y horario',()=>{
+  modal('Solo para registros nuevos',`<label>Jornada<select id="shift">${$('jornada').innerHTML}</select></label><label>Entrada<input type="time" id="start" value="${u.horaEntrada}" required></label><label>Salida<input type="time" id="end" value="${u.horaSalida}" required></label>`,()=>update(u,schedule({jornada:val('shift'),horaEntrada:val('start'),horaSalida:val('end')})))
+  $('shift').value=u.jornada
+ })
+ menu('Cambiar PIN',()=>modal('Cambiar PIN','<label>PIN actual<input type="password" id="old" required></label>'+pinField,async()=>{
+  await verify(u,val('old'));await update(u,await pinData(val('newPin'),u.tarjeta))
+ }))
+ const password='<label>Contraseña de respaldo<input type="password" id="pass" minlength="10" required></label><small>Mínimo 10 caracteres. Si la pierdes, no se puede recuperar.</small>'
+ menu('Exportar respaldo',()=>modal('Exportar respaldo',password+'<label>Repetir contraseña<input id="repeat" type="password" required></label>',async()=>{
+  check(val('pass')===val('repeat'),'Las contraseñas no coinciden')
+  await refresh()
+  check(u===user,'Sesión vencida')
+  const data=await backup(u,rows,val('pass'))
+  check(u===user,'Sesión vencida')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+  link.download='ARCO-'+iso()+'.json';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  localStorage.setItem('backup-'+u.tarjeta,iso())
+ }))
+ menu('Restaurar respaldo',()=>modal('Restaurar respaldo','<label>Archivo de esta tarjeta<input type="file" id="file" accept=".json" required></label>'+password,async()=>{
+  let result
+  try{result=await restore(await $('file').files[0].text(),val('pass'),u)}
+  catch{throw Error('Comprueba el archivo, la tarjeta y la contraseña. No se modificaron datos.')}
+  if(confirm(`¿Reemplazar TODO el historial y horario de la tarjeta ${u.tarjeta} por ${result.rows.length} registros? Conserva antes una copia actual.`))await update(u,result.profile,result.rows)
+ }))
+ $('fields').append('Última exportación · '+(localStorage.getItem('backup-'+u.tarjeta)||'Ninguna'))
 }
-
-function recordsForSelectedMonth(records) {
-  const key = monthKey(selectedDate);
-  return records.filter((record) => record.mesAnio === key);
-}
-
-function isViewingCurrentMonth() {
-  return monthKey(selectedDate) === monthKey(new Date());
-}
-
-function updateRegistrationButtons() {
-  const enabled = isViewingCurrentMonth();
-  $("#addRetardo").disabled = !enabled;
-  $("#removeRetardo").disabled = !enabled;
-  document.querySelectorAll("[data-open-modal]").forEach((button) => {
-    button.disabled = !enabled;
-  });
-}
-
-function currentMonthBounds() {
-  const now = new Date();
-  const first = new Date(now.getFullYear(), now.getMonth(), 1);
-  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  return { min: iso(first), max: iso(last) };
-}
-
-function renderSummary(records) {
-  const monthly = recordsForSelectedMonth(records);
-  const retardos = monthly.filter((record) => record.tipo === "R").length;
-  const pases = monthly.filter((record) => record.tipo === "PS").reduce((total, record) => total + Number(record.horasCalculadas || 0), 0);
-  const ausencias = monthly.filter((record) => record.tipo === "A").length;
-  const hoy = todayISO();
-  const pasesHoy = records
-    .filter((record) => record.tipo === "PS" && record.fecha === hoy)
-    .reduce((total, record) => total + Number(record.horasCalculadas || 0), 0);
-  const peMes = monthly.filter((record) => record.tipo === "PE").length;
-  const peAnio = records.filter((record) => record.tipo === "PE" && record.fecha.startsWith(String(selectedDate.getFullYear()))).length;
-  $("#retardosTotal").textContent = `${retardos} / 5`;
-  $("#pasesTotal").textContent = `${pases.toFixed(1)} / 6 h`;
-  $("#pasesHoy").textContent = `Hoy: ${pasesHoy.toFixed(1)} / 2 h`;
-  $("#pasesHoy").hidden = !isViewingCurrentMonth();
-  $("#peTotal").textContent = `${peMes} / 2`;
-  $("#peAnio").textContent = `${peAnio} / 12 este año`;
-  $("#peAnio").hidden = !isViewingCurrentMonth();
-  $("#ausenciasTotal").textContent = String(ausencias);
-}
-
-function emptyState(container) {
-  container.innerHTML = '<p class="empty-state">No hay registros este mes</p>';
-}
-
-function renderLists(records) {
-  const monthly = recordsForSelectedMonth(records);
-  renderRecordList($("#pasesList"), monthly.filter((record) => record.tipo === "PS"), (record) => {
-    const mode = record.subtipo === "final" ? "Al final" : "Intermedio";
-    return `${formatDate(record.fecha)} · ${mode} · ${Number(record.horasCalculadas).toFixed(1)} h`;
-  });
-  renderRecordList($("#peList"), monthly.filter((record) => record.tipo === "PE"), (record) => formatDate(record.fecha));
-  renderRecordList($("#ausenciasList"), monthly.filter((record) => record.tipo === "A"), (record) => formatDate(record.fecha));
-  renderDailyHours($("#horasDiaList"), monthly.filter((record) => record.tipo === "PS"));
-}
-
-function renderDailyHours(container, records) {
-  container.innerHTML = "";
-  if (!records.length) {
-    emptyState(container);
-    return;
-  }
-  const byDay = new Map();
-  for (const record of records) {
-    byDay.set(record.fecha, (byDay.get(record.fecha) || 0) + Number(record.horasCalculadas));
-  }
-  for (const fecha of [...byDay.keys()].sort((a, b) => b.localeCompare(a))) {
-    const row = document.createElement("div");
-    row.className = "record-row";
-    row.innerHTML = `<div class="record-info"><strong>${formatDate(fecha)}</strong></div><strong>${byDay.get(fecha).toFixed(1)} h</strong>`;
-    container.appendChild(row);
-  }
-}
-
-function renderRecordList(container, records, description) {
-  container.innerHTML = "";
-  if (!records.length) {
-    emptyState(container);
-    return;
-  }
-  records.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
-  for (const record of records) {
-    const row = document.createElement("div");
-    row.className = "record-row";
-    const info = document.createElement("div");
-    info.className = "record-info";
-    info.innerHTML = `<strong>${description(record)}</strong>`;
-    const check = document.createElement("button");
-    check.type = "button";
-    check.className = `check-button ${record.comprobado ? "checked" : "pending"}`;
-    check.textContent = record.comprobado ? "Sí Comprobado" : "No Comprobado";
-    check.title = record.comprobado ? "Comprobado ante Recursos Humanos" : "Pendiente de comprobar";
-    check.addEventListener("click", () => toggleCheck(record.id));
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "delete-button";
-    remove.textContent = "Eliminar";
-    remove.addEventListener("click", () => removeRecord(record.id));
-    row.append(info, check, remove);
-    container.appendChild(row);
-  }
-}
-
-async function toggleCheck(id) {
-  const transactionContext = transaction("incidencias", "readwrite");
-  const store = transactionContext.objectStore("incidencias");
-  const record = await requestValue(store.get(id));
-  record.comprobado = !record.comprobado;
-  await requestValue(store.put(record));
-  await refresh();
-  if (record.comprobado) toast("Incidencia marcada como comprobada.");
-  else showReminderIfNeeded();
-}
-
-async function removeRecord(id) {
-  await deleteRecord(id);
-  await refresh();
-  toast("Registro eliminado.");
-  showReminderIfNeeded();
-}
-
-async function addRetardo() {
-  const today = new Date();
-  const records = await getUserRecords();
-  const monthly = records.filter((record) => record.tipo === "R" && record.mesAnio === monthKey(today));
-  if (monthly.length >= 5) {
-    toast("Ya alcanzó el máximo de 5 retardos este mes.");
-    return;
-  }
-  await addRecord({
-    tarjeta: currentUser.tarjeta,
-    tipo: "R",
-    fecha: todayISO(),
-    mesAnio: monthKey(today),
-    comprobado: false
-  });
-  await refresh();
-  toast("Retardo registrado.");
-}
-
-async function removeRetardo() {
-  const today = new Date();
-  const records = await getUserRecords();
-  const retardos = records
-    .filter((record) => record.tipo === "R" && record.mesAnio === monthKey(today))
-    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
-  if (!retardos.length) {
-    toast("No hay retardos para restar.");
-    return;
-  }
-  await deleteRecord(retardos[0].id);
-  await refresh();
-  toast("Retardo restado.");
-}
-
-function openModal(type) {
-  const title = $("#modalTitle");
-  const form = $("#incidenceForm");
-  form.dataset.type = type;
-
-  if (type === "ps") {
-    title.textContent = "Registrar pase de salida";
-    form.innerHTML = `
-      <label>Tipo de pase
-        <select id="psMode" required>
-          <option value="intermedio">Intermedio (dentro de la jornada)</option>
-          <option value="final">Al final de la jornada</option>
-        </select>
-      </label>
-      <div id="intermedioFields">
-        <div class="two-columns">
-          <label>Hora de salida
-            <input id="psSalida" type="time" value="12:00" required>
-          </label>
-          <label>Hora de regreso
-            <input id="psRegreso" type="time" value="12:00" required>
-          </label>
-        </div>
-      </div>
-      <div id="finalFields" hidden>
-        <label>Hora de salida
-          <input id="psSalidaFinal" type="time" value="12:00">
-        </label>
-      </div>
-      <p class="privacy">Las horas se registran en bloques permitidos de 0.5, 1.0, 1.5 o 2.0 horas.</p>
-      <p id="modalError" class="form-error" role="alert"></p>
-      <button class="primary" type="submit">Guardar pase</button>
-    `;
-    $("#psMode").addEventListener("change", () => {
-      const finalMode = $("#psMode").value === "final";
-      $("#intermedioFields").hidden = finalMode;
-      $("#finalFields").hidden = !finalMode;
-      $("#psSalida").required = !finalMode;
-      $("#psRegreso").required = !finalMode;
-      $("#psSalidaFinal").required = finalMode;
-    });
-  } else if (type === "pe") {
-    title.textContent = "Registrar permiso económico";
-    form.innerHTML = `
-      <label>Fecha del permiso
-        <input id="peFecha" type="date" value="${todayISO()}" min="${currentMonthBounds().min}" max="${currentMonthBounds().max}" required>
-      </label>
-      <p id="modalError" class="form-error" role="alert"></p>
-      <button class="primary" type="submit">Guardar permiso</button>
-    `;
-  } else {
-    title.textContent = "Registrar ausencia";
-    form.innerHTML = `
-      <label>Fecha de la ausencia
-        <input id="aFecha" type="date" value="${todayISO()}" min="${currentMonthBounds().min}" max="${currentMonthBounds().max}" required>
-      </label>
-      <p id="modalError" class="form-error" role="alert"></p>
-      <button class="primary" type="submit">Guardar ausencia</button>
-    `;
-  }
-  $("#modalBackdrop").hidden = false;
-  form.elements[0]?.focus();
-}
-
-function closeModal() {
-  $("#modalBackdrop").hidden = true;
-  $("#incidenceForm").reset();
-}
-
-async function submitIncidence(event) {
-  event.preventDefault();
-  const type = event.currentTarget.dataset.type;
-  if (type === "ps") await submitPasse();
-  if (type === "pe") await submitEconomicPermission();
-  if (type === "a") await submitAbsence();
-}
-
-async function submitPasse() {
-  const mode = $("#psMode").value;
-  const date = todayISO();
-  let minutes = 0;
-
-  if (mode === "intermedio") {
-    const salida = $("#psSalida").value;
-    const regreso = $("#psRegreso").value;
-    if (!salida || !regreso) {
-      $("#modalError").textContent = "Capture la salida y el regreso.";
-      return;
-    }
-    let exitMinutes = parseTime(salida);
-    let returnMinutes = parseTime(regreso);
-    if (returnMinutes === exitMinutes) {
-      $("#modalError").textContent = "La hora de regreso debe ser distinta a la de salida.";
-      return;
-    }
-    if (returnMinutes < exitMinutes) returnMinutes += 1440;
-    minutes = returnMinutes - exitMinutes;
-  } else {
-    const salida = $("#psSalidaFinal").value;
-    if (!salida) {
-      $("#modalError").textContent = "Capture la hora de salida.";
-      return;
-    }
-    let actual = parseTime(salida);
-    let habitual = parseTime(currentUser.horaSalida);
-    if (habitual < parseTime(currentUser.horaEntrada)) habitual += 1440;
-    if (actual < parseTime(currentUser.horaEntrada)) actual += 1440;
-    minutes = habitual - actual;
-  }
-
-  const hours = minutesToFraction(minutes);
-  const excedente = roundToHalfHour(minutes) / 60 > 2;
-  if (hours <= 0) {
-    $("#modalError").textContent = "El pase no genera horas válidas.";
-    return;
-  }
-
-  const records = await getUserRecords();
-  const monthlyKey = monthKey(date);
-  const monthly = records.filter((record) => record.tipo === "PS" && record.mesAnio === monthlyKey);
-  const currentTotal = monthly.reduce((total, record) => total + Number(record.horasCalculadas), 0);
-  const dailyTotal = monthly
-    .filter((record) => record.fecha === date)
-    .reduce((total, record) => total + Number(record.horasCalculadas), 0);
-
-  if (dailyTotal + hours > 2) {
-    $("#modalError").textContent = "El máximo diario es de 2.0 horas.";
-    return;
-  }
-  if (currentTotal + hours > 6) {
-    $("#modalError").textContent = "El máximo mensual es de 6.0 horas.";
-    return;
-  }
-
-  await addRecord({
-    tarjeta: currentUser.tarjeta,
-    tipo: "PS",
-    subtipo: mode,
-    fecha: date,
-    mesAnio: monthlyKey,
-    horaSalida: mode === "intermedio" ? $("#psSalida").value : $("#psSalidaFinal").value,
-    horaRegreso: mode === "intermedio" ? $("#psRegreso").value : "",
-    horasCalculadas: hours,
-    comprobado: false
-  });
-  closeModal();
-  await refresh();
-  toast(excedente
-    ? `Pase registrado en ${hours.toFixed(1)} h (máximo). Se recortó el excedente.`
-    : `Pase registrado: ${hours.toFixed(1)} h.`);
-}
-
-async function submitEconomicPermission() {
-  const date = $("#peFecha").value;
-  if (!date) return;
-  const records = await getUserRecords();
-  const peRecords = records.filter((record) => record.tipo === "PE");
-  if (peRecords.some((record) => record.fecha === date)) {
-    $("#modalError").textContent = "Ya existe un permiso económico en esa fecha.";
-    return;
-  }
-  const dateObject = new Date(`${date}T12:00:00`);
-  const key = monthKey(date);
-  const monthlyCount = peRecords.filter((record) => record.mesAnio === key).length;
-  const yearCount = peRecords.filter((record) => record.fecha.startsWith(String(dateObject.getFullYear()))).length;
-  if (monthlyCount >= 2) {
-    $("#modalError").textContent = "El máximo es de 2 permisos económicos por mes.";
-    return;
-  }
-  if (yearCount >= 12) {
-    $("#modalError").textContent = "El máximo es de 12 permisos económicos al año.";
-    return;
-  }
-  await addRecord({
-    tarjeta: currentUser.tarjeta,
-    tipo: "PE",
-    fecha: date,
-    mesAnio: key,
-    comprobado: false
-  });
-  closeModal();
-  selectedDate = new Date(dateObject.getFullYear(), dateObject.getMonth(), 1);
-  await refresh();
-  toast("Permiso económico registrado.");
-}
-
-const JORNADA_DIAS = {
-  "Lunes a Viernes": [1, 2, 3, 4, 5],
-  "Fin de Semana": [0, 6],
-  "Nocturno A": [1, 3, 5],
-  "Nocturno B": [2, 4, 6]
-};
-
-function dateMatchesJornada(dateString) {
-  const day = new Date(`${dateString}T12:00:00`).getDay();
-  return (JORNADA_DIAS[currentUser.jornada] || []).includes(day);
-}
-
-async function submitAbsence() {
-  const date = $("#aFecha").value;
-  if (!date) return;
-  if (!dateMatchesJornada(date)) {
-    $("#modalError").textContent = "La fecha no corresponde a su jornada laboral.";
-    return;
-  }
-  const records = await getUserRecords();
-  if (records.some((record) => record.tipo === "A" && record.fecha === date)) {
-    $("#modalError").textContent = "Ya existe una ausencia en esa fecha.";
-    return;
-  }
-  const dateObject = new Date(`${date}T12:00:00`);
-  await addRecord({
-    tarjeta: currentUser.tarjeta,
-    tipo: "A",
-    fecha: date,
-    mesAnio: monthKey(date),
-    comprobado: false
-  });
-  closeModal();
-  selectedDate = new Date(dateObject.getFullYear(), dateObject.getMonth(), 1);
-  await refresh();
-  toast("Ausencia registrada.");
-}
-
-async function showReminderIfNeeded() {
-  if (!currentUser) return;
-  const records = await getUserRecords();
-  const pending = records.filter((record) => record.tipo !== "R" && record.comprobado === false);
-  const current = monthKey(new Date());
-  const pendingCurrent = pending.some((record) => record.mesAnio === current);
-  const pendingPrevious = pending.some((record) => record.mesAnio < current);
-  $("#reminderCurrent").hidden = !pendingCurrent;
-  $("#reminderPrevious").hidden = !pendingPrevious;
-  $("#reminderBackdrop").hidden = !(pendingCurrent || pendingPrevious);
-}
-
-function logout() {
-  currentUser = null;
-  $("#appView").hidden = true;
-  $("#authView").hidden = false;
-  $("#reminderBackdrop").hidden = true;
-  showLogin();
-}
-
-async function initialize() {
-  db = await openDatabase();
-  $("#registerForm").addEventListener("submit", registerUser);
-  $("#loginForm").addEventListener("submit", login);
-  $("#showRegister").addEventListener("click", showRegister);
-  $("#showLogin").addEventListener("click", showLogin);
-  $("#logoutButton").addEventListener("click", logout);
-  $("#addRetardo").addEventListener("click", addRetardo);
-  $("#removeRetardo").addEventListener("click", removeRetardo);
-  $("#incidenceForm").addEventListener("submit", submitIncidence);
-  $("#closeModal").addEventListener("click", closeModal);
-  $("#modalBackdrop").addEventListener("click", (event) => {
-    if (event.target === event.currentTarget) closeModal();
-  });
-  $("#reminderBackdrop").addEventListener("click", () => {
-    $("#reminderBackdrop").hidden = true;
-  });
-  $("#previousMonth").addEventListener("click", () => {
-    selectedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1);
-    refresh();
-  });
-  $("#nextMonth").addEventListener("click", () => {
-    selectedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1);
-    refresh();
-  });
-  document.querySelectorAll("[data-open-modal]").forEach((button) => {
-    button.addEventListener("click", () => openModal(button.dataset.openModal));
-  });
-}
-
-initialize().catch((error) => {
-  console.error(error);
-  document.body.innerHTML = `<p style="padding:20px">No fue posible iniciar IndexedDB en este navegador.</p>`;
-});
+try{
+ await open()
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('controllerchange',()=>notice('Actualización disponible. Recarga cuando termines.'))
+  navigator.serviceWorker.register('./sw.js').catch(()=>notice('Modo sin conexión no disponible'))
+ }
+}catch{notice('No se pudo abrir IndexedDB. Comprueba el almacenamiento local.')}

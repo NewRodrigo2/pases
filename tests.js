@@ -1,195 +1,197 @@
-(async function () {
-  const frame = document.getElementById("app");
-  const list = document.getElementById("results");
-  const summary = document.getElementById("summary");
+const frame = document.getElementById('app')
+const list = document.getElementById('results')
+const summary = document.getElementById('summary')
 
-  function wait(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function wait(ms = 30) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function until(predicate, label, timeout = 10000) {
+  const start = Date.now()
+  while (Date.now() - start < timeout) {
+    if (predicate()) return
+    await wait()
   }
+  throw new Error(`Tiempo agotado esperando: ${label}`)
+}
 
-  // Esperar a que index.html y app.js carguen en el iframe.
-  await new Promise((resolve) => {
-    if (frame.contentDocument && frame.contentDocument.readyState === "complete") resolve();
-    else frame.addEventListener("load", resolve, { once: true });
-  });
+function assert(condition, message) {
+  if (!condition) throw new Error(message)
+}
 
-  const w = frame.contentWindow;
-  const doc = w.document;
+function run(name, fn) {
+  return Promise.resolve().then(fn).then(() => {
+    const item = document.createElement('li')
+    item.className = 'ok'
+    item.textContent = `✓ ${name}`
+    list.append(item)
+    return true
+  }).catch(error => {
+    const item = document.createElement('li')
+    item.className = 'fail'
+    item.textContent = `✗ ${name}: ${error.message}`
+    list.append(item)
+    return false
+  })
+}
 
-  // Esperar a que app.js abra IndexedDB.
-  const dbReady = () => w.eval("typeof db !== 'undefined' && db !== null");
-  for (let i = 0; i < 100 && !dbReady(); i++) await wait(50);
+function skip(name, reason) {
+  const item = document.createElement('li')
+  item.className = 'skip'
+  item.textContent = `○ ${name}: omitida porque ${reason}`
+  list.append(item)
+}
 
-  function eq(actual, expected, label = "") {
-    const a = JSON.stringify(actual);
-    const e = JSON.stringify(expected);
-    if (a !== e) throw new Error(`${label} esperado ${e}, obtenido ${a}`);
-  }
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('arcos_db', 1)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
 
-  function setUser(jornada) {
-    const user = { tarjeta: "TEST-ARCOS", jornada, horaEntrada: "12:00", horaSalida: "12:00" };
-    w.eval(`currentUser = ${JSON.stringify(user)}`);
-  }
+async function addRecord(record) {
+  const db = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('incidencias', 'readwrite')
+    tx.objectStore('incidencias').add(record)
+    tx.oncomplete = () => { db.close(); resolve() }
+    tx.onerror = () => { db.close(); reject(tx.error) }
+    tx.onabort = () => { db.close(); reject(tx.error || Error('No se pudo guardar el registro de prueba')) }
+  })
+}
 
-  // Envía el formulario de pase y devuelve el mensaje de error mostrado.
-  async function enviarPase({ mode, salida = "", regreso = "", salidaFinal = "" }) {
-    w.openModal("ps");
-    doc.querySelector("#psMode").value = mode;
-    doc.querySelector("#psMode").dispatchEvent(new w.Event("change"));
-    if (mode === "intermedio") {
-      doc.querySelector("#psSalida").value = salida;
-      doc.querySelector("#psRegreso").value = regreso;
-    } else {
-      doc.querySelector("#psSalidaFinal").value = salidaFinal;
+async function clean(card) {
+  const db = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['usuarios', 'incidencias'], 'readwrite')
+    const rows = tx.objectStore('incidencias')
+    const cursor = rows.index('tarjeta').openCursor(card)
+    cursor.onsuccess = () => {
+      const item = cursor.result
+      if (item) { item.delete(); item.continue() }
     }
-    doc.querySelector("#incidenceForm").dispatchEvent(new w.Event("submit", { cancelable: true }));
-    await wait(50);
-    return doc.querySelector("#modalError").textContent;
-  }
+    tx.objectStore('usuarios').delete(card)
+    tx.oncomplete = () => { db.close(); resolve() }
+    tx.onerror = () => { db.close(); reject(tx.error) }
+    tx.onabort = () => { db.close(); reject(tx.error || Error('No se pudieron limpiar los datos de prueba')) }
+  })
+}
 
-  const tests = [];
-  const test = (name, fn) => tests.push({ name, fn });
+function previousMonthDate() {
+  const date = new Date()
+  date.setDate(1)
+  date.setMonth(date.getMonth() - 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-15`
+}
 
-  // ---------- Reglas de cálculo ----------
+function monthLabel(date) {
+  return new Date(`${date}-01T12:00:00`).toLocaleString('es-MX', { month: 'long', year: 'numeric' })
+}
 
-  test("roundToHalfHour redondea siempre hacia arriba a 30 min", () => {
-    eq(w.roundToHalfHour(0), 0, "0 min");
-    eq(w.roundToHalfHour(1), 30, "1 min");
-    eq(w.roundToHalfHour(30), 30, "30 min");
-    eq(w.roundToHalfHour(31), 60, "31 min");
-    eq(w.roundToHalfHour(45), 60, "45 min");
-    eq(w.roundToHalfHour(61), 90, "61 min");
-  });
-
-  test("minutesToFraction convierte minutos a bloques de 0.5 h con tope de 2 h", () => {
-    eq(w.minutesToFraction(0), 0, "0 min");
-    eq(w.minutesToFraction(1), 0.5, "1 min");
-    eq(w.minutesToFraction(10), 0.5, "10 min");
-    eq(w.minutesToFraction(30), 0.5, "30 min");
-    eq(w.minutesToFraction(31), 1, "31 min");
-    eq(w.minutesToFraction(45), 1, "45 min");
-    eq(w.minutesToFraction(61), 1.5, "61 min");
-    eq(w.minutesToFraction(120), 2, "120 min");
-    eq(w.minutesToFraction(150), 2, "150 min (tope)");
-    eq(w.minutesToFraction(600), 2, "600 min (tope)");
-  });
-
-  test("parseTime convierte HH:MM a minutos desde medianoche", () => {
-    eq(w.parseTime("00:00"), 0, "00:00");
-    eq(w.parseTime("09:30"), 570, "09:30");
-    eq(w.parseTime("23:59"), 1439, "23:59");
-  });
-
-  test("monthKey genera la clave AAAA-MM", () => {
-    eq(w.monthKey("2026-12-13"), "2026-12", "diciembre");
-    eq(w.monthKey("2027-01-05"), "2027-01", "enero");
-  });
-
-  test("hashPin genera SHA-256 del PIN", async () => {
-    eq(
-      await w.hashPin("1234"),
-      "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
-      "hash de 1234"
-    );
-  });
-
-  // ---------- Jornadas ----------
-  // 2026-12-13 es domingo, 2026-12-14 lunes, 2026-12-19 sábado.
-
-  test("Lunes a Viernes solo admite días de semana", () => {
-    setUser("Lunes a Viernes");
-    eq(w.dateMatchesJornada("2026-12-14"), true, "lunes");
-    eq(w.dateMatchesJornada("2026-12-13"), false, "domingo");
-    eq(w.dateMatchesJornada("2026-12-19"), false, "sábado");
-  });
-
-  test("Fin de Semana solo admite sábado y domingo", () => {
-    setUser("Fin de Semana");
-    eq(w.dateMatchesJornada("2026-12-13"), true, "domingo");
-    eq(w.dateMatchesJornada("2026-12-14"), false, "lunes");
-  });
-
-  test("Nocturno A solo admite días de semana", () => {
-    setUser("Nocturno A");
-    eq(w.dateMatchesJornada("2026-12-14"), true, "lunes");
-    eq(w.dateMatchesJornada("2026-12-19"), false, "sábado");
-  });
-
-  test("Nocturno B admite cualquier día (pendiente de definir por RH)", () => {
-    setUser("Nocturno B");
-    eq(w.dateMatchesJornada("2026-12-13"), true, "domingo");
-    eq(w.dateMatchesJornada("2026-12-14"), true, "lunes");
-  });
-
-  // ---------- Validaciones de formulario (sin escribir en la base) ----------
-
-  test("Pase intermedio con salida igual a regreso se rechaza", async () => {
-    setUser("Lunes a Viernes");
-    const error = await enviarPase({ mode: "intermedio", salida: "10:00", regreso: "10:00" });
-    eq(error, "La hora de regreso debe ser distinta a la de salida.", "mensaje");
-  });
-
-  test("Pase intermedio sin horas muestra error de captura", async () => {
-    setUser("Lunes a Viernes");
-    const error = await enviarPase({ mode: "intermedio", salida: "", regreso: "" });
-    eq(error, "Capture la salida y el regreso.", "mensaje");
-  });
-
-  test("Pase al final sin hora de salida muestra error de captura", async () => {
-    setUser("Lunes a Viernes");
-    const error = await enviarPase({ mode: "final", salidaFinal: "" });
-    eq(error, "Capture la hora de salida.", "mensaje");
-  });
-
-  // ---------- Base de datos (usuario de prueba, se borra al final) ----------
-
-  test("IndexedDB: alta, lectura y borrado de un registro", async () => {
-    w.eval(`currentUser = ${JSON.stringify({ tarjeta: "TEST-ARCOS", jornada: "Lunes a Viernes", horaEntrada: "12:00", horaSalida: "12:00" })}`);
-    const id = await w.addRecord({
-      tarjeta: "TEST-ARCOS",
-      tipo: "PE",
-      fecha: "2026-12-01",
-      mesAnio: "2026-12",
-      comprobado: false
-    });
-    try {
-      const records = await w.getUserRecords();
-      eq(records.length, 1, "cantidad de registros");
-      eq(records[0].tipo, "PE", "tipo");
-    } finally {
-      await w.deleteRecord(id);
-      w.eval("currentUser = null");
+async function main() {
+  await new Promise((resolve, reject) => {
+    if (frame.contentDocument?.readyState === 'complete') resolve()
+    else {
+      frame.addEventListener('load', resolve, { once: true })
+      frame.addEventListener('error', () => reject(Error('No cargó index.html')), { once: true })
     }
-    const after = await w.requestValue(
-      w.transaction("incidencias").objectStore("incidencias").get(id)
-    );
-    eq(after, undefined, "registro borrado");
-  });
+  })
+  const w = frame.contentWindow
+  const doc = w.document
+  await until(() => !!doc.getElementById('registerForm'), 'formulario de registro')
+  const db = await openDatabase()
+  db.close()
 
-  // ---------- Ejecución ----------
+  const card = String(Date.now())
+  const pin = '628419'
+  let created = false
+  try {
+    const passed = await run('registro e inicio de sesión desde la interfaz', async () => {
+      doc.getElementById('showRegister').click()
+      doc.getElementById('registerTarjeta').value = card
+      doc.getElementById('horaEntrada').value = '08:00'
+      doc.getElementById('horaSalida').value = '16:00'
+      doc.getElementById('registerPin').value = pin
+      doc.getElementById('registerForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }))
+      await until(() => doc.getElementById('notice').textContent.includes('Perfil creado'), 'creación del perfil')
+      created = true
 
-if (!dbReady()) {
-    summary.textContent = "No se pudo abrir IndexedDB. Ejecute la página desde un servidor local, no con file://.";
-    return;
-  }
+      doc.getElementById('loginTarjeta').value = card
+      doc.getElementById('loginPin').value = pin
+      doc.getElementById('loginForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }))
+      await until(() => !doc.getElementById('home').hidden, 'inicio de sesión')
+      await until(() => doc.querySelector('#cards article button'), 'tarjetas del mes')
+      assert(doc.getElementById('card').textContent.includes(card), 'No se mostró la tarjeta de prueba')
+    })
 
-  let ok = 0;
-  let fail = 0;
-  for (const { name, fn } of tests) {
-    const li = document.createElement("li");
-    try {
-      await fn();
-      ok++;
-      li.className = "ok";
-      li.textContent = `✔ ${name}`;
-    } catch (error) {
-      fail++;
-      li.className = "fail";
-      li.textContent = `✘ ${name}: ${error.message}`;
+    if (passed) {
+      const navigationPassed = await run('alta de permiso económico y navegación muestra solo el mes seleccionado', async () => {
+        const initialMonth = doc.getElementById('month').textContent
+        const cardPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
+        assert(cardPE, 'No apareció la tarjeta de permisos económicos')
+        assert(cardPE.textContent.includes('0 / 2') && cardPE.textContent.includes('Año · 0 / 12'), 'Los topes del permiso no se muestran cuando el contador está en cero')
+        cardPE.querySelector('button').click()
+        await until(() => doc.getElementById('modal').open, 'formulario de permiso económico')
+        doc.getElementById('save').click()
+        await until(() => !doc.getElementById('modal').open, 'guardado del permiso')
+        const updatedPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
+        assert(updatedPE.textContent.includes('1 / 2') && updatedPE.textContent.includes('Año · 1 / 12'), 'Los contadores mensual y anual no se actualizaron')
+        assert(doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso del mes actual no aparece en el historial')
+
+        doc.getElementById('prev').click()
+        await until(() => doc.getElementById('month').textContent !== initialMonth, 'navegación al mes anterior')
+        assert(!doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso del mes actual se mostró en el mes anterior')
+        assert(doc.getElementById('list').textContent.includes('Sin incidencias'), 'El mes anterior no mostró el estado vacío')
+        const previousPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
+        assert(previousPE?.textContent.includes('0 / 2') && previousPE.textContent.includes('Año · 1 / 12'), 'El indicador anual de PE no aparece al navegar a otro mes')
+        doc.getElementById('today').click()
+        await until(() => doc.getElementById('month').textContent === initialMonth, 'regreso al mes actual')
+        assert(doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso no reapareció al volver al mes actual')
+      })
+
+      if (navigationPassed) await run('aviso de ingreso separa pendientes del mes actual y de meses anteriores', async () => {
+        const profileDB = await openDatabase()
+        const profile = await new Promise((resolve, reject) => {
+          const request = profileDB.transaction('usuarios').objectStore('usuarios').get(card)
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        profileDB.close()
+        assert(profile, 'No se encontró el perfil temporal')
+
+        const oldDate = previousMonthDate()
+        await addRecord({ tarjeta: card, tipo: 'PE', fecha: oldDate, mesAnio: oldDate.slice(0, 7), comprobado: false, turno: {
+          jornada: profile.jornada, horaEntrada: profile.horaEntrada, horaSalida: profile.horaSalida
+        } })
+        doc.getElementById('exit').click()
+        doc.getElementById('loginTarjeta').value = card
+        doc.getElementById('loginPin').value = pin
+        doc.getElementById('loginForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }))
+        await until(() => doc.getElementById('modal').open, 'aviso de pendientes')
+        const groups = Array.from(doc.querySelectorAll('#fields h3')).map(item => item.textContent)
+        assert(groups.some(text => text.startsWith('Mes actual · 1')), 'Falta el grupo de pendientes del mes actual')
+        assert(groups.some(text => text.startsWith('Meses anteriores · 1')), 'Falta el grupo de pendientes anteriores')
+
+        const previousGroup = Array.from(doc.querySelectorAll('.pending-group')).find(section => section.textContent.startsWith('Meses anteriores'))
+        previousGroup.querySelector('button').click()
+        await until(() => !doc.getElementById('modal').open && doc.getElementById('month').textContent === monthLabel(oldDate.slice(0, 7)), 'selección del pendiente anterior')
+        assert(doc.getElementById('filter').value === 'pending', 'El filtro de pendientes no quedó activo')
+        assert(doc.getElementById('list').textContent.includes(oldDate), 'No se mostró el pendiente elegido')
+      })
+      else skip('aviso de ingreso separa pendientes del mes actual y de meses anteriores', 'falló la creación del pendiente actual')
     }
-    list.appendChild(li);
+  } finally {
+    if (!doc.getElementById('home').hidden) doc.getElementById('exit').click()
+    if (created) await clean(card)
   }
 
-  w.eval("currentUser = null");
-  summary.textContent = `${ok} aprobadas, ${fail} fallidas de ${tests.length}.`;
-})();
+  const passedCount = list.querySelectorAll('.ok').length
+  const failedCount = list.querySelectorAll('.fail').length
+  const skippedCount = list.querySelectorAll('.skip').length
+  summary.textContent = `${passedCount} aprobadas, ${failedCount} fallidas, ${skippedCount} omitidas de ${passedCount + failedCount + skippedCount}.`
+}
+
+main().catch(error => {
+  summary.textContent = `Ejecución bloqueada: ${error.message}`
+})

@@ -1,3 +1,9 @@
+# Borrador histórico · Requisitos iniciales de ARCO
+
+Este documento conserva requisitos de una etapa anterior y puede contener reglas o controles que ya cambiaron. La especificación vigente está en `DOC-001-MAESTRO.md`.
+
+---
+
 DOC-001-MAESTRO: Agenda Web de Control de Incidencias
 
 

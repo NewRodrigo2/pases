@@ -1,47 +1,26 @@
-# ARCO Agenda para el Control de Incidencias
+# ARCO 2.0 · Agenda de incidencias laborales
 
-Aplicación web responsive para registrar y dar seguimiento a incidencias laborales de manera privada y local.
+Aplicación web instalable para registrar incidencias laborales y dar seguimiento a su comprobación ante RH. Los perfiles y registros permanecen en IndexedDB del navegador; no se envían a un servidor. Los respaldos exportados se cifran con una contraseña independiente.
 
-La aplicación usa IndexedDB (`arcos_db`) y no envía información a un servidor. Todos los datos quedan en el navegador del usuario.
+## Ejecutar
 
-## Archivos
+Se necesita Node.js 22 o posterior para las pruebas de reglas y Python 3 para servir la aplicación localmente.
 
-- `index.html`: estructura de la página (acceso, resumen, registro y listados).
-- `styles.css`: diseño responsive y estilos de tarjetas, modales y recordatorio.
-- `app.js`: lógica de registro, validaciones, cálculos de horas y acceso a IndexedDB.
-- `DOC-001-MAESTRO.md`: especificación funcional y reglas de negocio.
+```powershell
+node --test tests/rules.test.mjs
+python -m http.server 8080
+```
 
-## Funciones actuales
+Con el servidor activo, abre `http://localhost:8080/` para la aplicación o `http://localhost:8080/tests.html` para la prueba de interfaz. Detén el servidor con Ctrl+C. No abras los archivos con `file://`, porque la aplicación usa módulos ES e IndexedDB.
 
-- Registro e inicio de sesión con número de tarjeta y PIN local de 4 dígitos. El PIN se guarda con SHA-256 y no puede ser igual al número de tarjeta.
-- Retardos mensuales con máximo de 5, con botones para sumar y restar.
-- Pases de salida intermedios y al final de jornada. Las horas se calculan contra el horario del usuario y se redondean siempre hacia arriba a fracciones de 0.5 h.
-- Límite diario de 2.0 h y mensual de 6.0 h para pases de salida.
-- Permisos económicos con máximo de 2 por mes y 12 por año.
-- Ausencias validadas contra la jornada del usuario.
-- Marcado de comprobación ante Recursos Humanos: verde (Sí) o rojo (No).
-- Navegación por mes y recordatorio de incidencias pendientes al iniciar sesión.
+## Instalar y actualizar
 
-## Reglas de negocio
+En producción sirve todos los archivos desde el mismo origen usando HTTPS. Conserva el origen, el perfil y el navegador para mantener el historial. Al publicar recursos nuevos, incrementa la versión de caché en `sw.js` y sube juntos los archivos referenciados allí.
 
-| Concepto | Límite |
-|---|---|
-| Retardos (R) | 5 por mes |
-| Pases de salida (PS) | 2.0 h por día y 6.0 h por mes |
-| Permisos económicos (PE) | 2 por mes y 12 por año |
-| Ausencias (A) | Solo en días de la jornada del usuario |
+En teléfono, abre la página una vez con conexión e instala desde el menú del navegador. Comprueba después que cargue sin red.
 
-## Propuestas pendientes
-## Decisiones confirmadas
+## Historial y respaldo
 
-- **Redondeo de pases:** siempre hacia arriba, en fracciones de 0.5 h.
-- **Retardos:** no requieren comprobación ante Recursos Humanos. No aparecen en el recordatorio.
-- **Jornada Nocturno B** es Martes Jueves Sabados 
+No borres los datos del navegador. Antes de cambiar de equipo, exporta un respaldo desde Ajustes y guárdalo fuera del dispositivo. Para recuperar, crea un perfil con la misma tarjeta y restaura el archivo. La restauración reemplaza el horario y todos los registros de esa tarjeta; conserva el PIN del perfil de destino.
 
-## Pendientes ##
--La fecha con Mes y año debe de aparecer en el navegador de fechas. nav class="month-nav"
-
-
-## Privacidad
-
-No se solicitan datos personales. No se envía información a ningún servidor. Cada usuario solo ve sus propios registros.
+El PIN limita el acceso en pantalla. IndexedDB no está cifrada. Los archivos de respaldo sí usan AES-GCM y requieren una contraseña de al menos diez caracteres. La contraseña perdida no se puede recuperar.

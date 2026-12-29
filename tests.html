@@ -2,20 +2,21 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Pruebas de ARCOS</title>
+  <title>Pruebas de ARCO</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 20px; color: #17324d; }
     .ok { color: #2f8068; }
     .fail { color: #c94646; font-weight: bold; }
+    .skip { color: #68787a; }
     #summary { font-size: 18px; font-weight: bold; }
-    iframe { display: none; }
+    iframe { position: absolute; left: -10000px; top: 0; width: 390px; height: 844px; border: 0; }
   </style>
 </head>
 <body>
-  <h1>Pruebas de ARCOS</h1>
+  <h1>Pruebas de ARCO</h1>
   <p id="summary">Ejecutando pruebas…</p>
   <ul id="results"></ul>
   <iframe id="app" src="index.html"></iframe>
-  <script src="tests.js"></script>
+  <script type="module" src="tests.js"></script>
 </body>
 </html>
