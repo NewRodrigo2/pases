@@ -4,7 +4,7 @@ main{max-width:760px;margin:auto;padding:16px 14px 60px}
 .auth-shell{max-width:440px;margin:5vh auto}
 .brand-panel{text-align:center;color:#104c52}.brand-mark{display:none}
 h1,header b{font-size:28px;letter-spacing:3px;margin:0}h2{font-size:21px}
-.auth-card,article,details,dialog{background:white;border:1px solid #dce7e7;border-radius:18px;padding:18px;box-shadow:0 5px 20px #10384106}
+.auth-card,article,details,dialog{background:rgb(180, 186, 204);border:1px solid #dce7e7;border-radius:18px;padding:18px;box-shadow:0 5px 20px #10384106}
 dialog{width:min(92%,450px);color:inherit}dialog::backdrop{background:#102e3999}
 form,#fields,label{display:grid;gap:10px}label{gap:4px;font-weight:600}
 input,select,button{min-width:0;max-width:100%;font:inherit;border:1px solid #cadae0;padding:10px;border-radius:10px;background:white;color:inherit;min-height:44px}

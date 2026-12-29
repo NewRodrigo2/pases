@@ -172,14 +172,14 @@ function render(){
  const annual=rows.filter(x=>x.fecha.startsWith(year)),monthly=annual.filter(x=>x.mesAnio===month)
  $('month').textContent=new Date(month+'-01T12:00').toLocaleString('es-MX',{month:'long',year:'numeric'})
  $('annual').textContent='Resumen anual · '+year
- $('stats').textContent=Object.entries(types).map(([t,name])=>name+' · '+total(annual,t)+(t==='PS'?' h':t==='PE'?' / 12':'')).join('   |   ')
+ $('stats').textContent=Object.entries(types).map(([t,name])=>name+' · '+total(annual,t)+(t==='PS'?' h':t==='PE'?' de 12':'')).join('   |   ')
  $('cards').replaceChildren()
  for(const [t,label,max] of [['R','Retardos',5],['PS','Pases',6],['PE','Económicos',2],['A','Ausencias',0]]){
   const card=document.createElement('article'),count=total(monthly,t)
-  card.innerHTML=`<span>${label}</span><b>${count}${max?' / '+max:''}${t==='PS'?' h':''}</b>`
+  card.innerHTML=`<span>${label}</span><b>${count}${max?' de '+max:''}${t==='PS'?' h':''}</b>`
   if(max)card.innerHTML+=`<progress value="${count}" max="${max}" aria-label="${label}"></progress>`
   if(t==='PS'&&current)card.innerHTML+=`<small>Hoy · ${total(monthly.filter(x=>x.fecha===iso()),t)} / 2 h</small>`
-  if(t==='PE')card.innerHTML+=`<small>Año · ${total(annual,t)} / 12</small>`
+  if(t==='PE')card.innerHTML+=`<small>Año · ${total(annual,t)} de 12</small>`
   if(current)button(card,'+ Registrar',async()=>{
    if(t!=='R')return edit(t)
    const r={tipo:t,tarjeta:user.tarjeta,turno:schedule(user),fecha:iso(),comprobado:false}
