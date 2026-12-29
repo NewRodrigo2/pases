@@ -7,3 +7,4 @@
 - 1.6 PIN de seis cifras, migración, inactividad y horarios.
 - 1.7 Módulos, pruebas y documentación.
 - 2.0 Instalación, iconos y caché sin conexión.
+- 2.0.2 Pruebas alineadas con la aplicación, avisos de pendientes agrupados por mes e iconos de instalación incluidos.

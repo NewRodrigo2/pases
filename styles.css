@@ -20,5 +20,6 @@ nav{justify-content:space-between;margin-top:16px}nav button{font-size:26px;padd
 progress{width:100%;accent-color:#15867c;height:10px}
 small,.privacy{font-size:13px;color:#50696e}
 #list article{margin-top:10px}.actions{margin-top:10px}.pending{background:#fff0dc;color:#883900}
+.pending-group{display:grid;gap:8px}.pending-group h3{margin:0;font-size:16px}
 [role=alert],.danger{color:#a32a34}p:empty{display:none}
 #notice{position:fixed;bottom:12px;left:5%;width:90%;background:#103841;color:white;border-radius:12px;text-align:center;padding:16px}

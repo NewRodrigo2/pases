@@ -1,3 +1,4 @@
+
 import {iso,types,check,validate,schedule} from './rules.mjs'
 import {open,read,write} from './storage.mjs'
 import {backup,restore,pinData,verify} from './security.mjs'
@@ -78,16 +79,30 @@ $('loginForm').onsubmit=guard(async()=>{
 })
 async function enter(profile){
  user=profile;last=Date.now()
- $('authView').hidden=true;$('home').hidden=false
  $('card').textContent='Tarjeta '+profile.tarjeta
  await refresh()
+ if(user!==profile)return
+ $('authView').hidden=true;$('home').hidden=false
+ const currentMonth=iso().slice(0,7)
  const pending=rows.filter(x=>x.tipo!=='R'&&!x.comprobado)
  if(pending.length){
   modal('Pendientes de RH · '+pending.length,'')
-  for(const r of pending.sort((a,b)=>a.fecha.localeCompare(b.fecha))){
-   button($('fields'),r.fecha+' · '+types[r.tipo],()=>{
-    month=r.mesAnio;$('filter').value='pending';render();$('modal').close()
-   })
+  const groups=[
+   ['Mes actual',pending.filter(x=>x.mesAnio===currentMonth)],
+  ['Meses anteriores',pending.filter(x=>x.mesAnio<currentMonth)],
+  ['Meses posteriores',pending.filter(x=>x.mesAnio>currentMonth)]
+  ]
+  for(const [label,items] of groups){
+   if(!items.length)continue
+   const section=document.createElement('section'),heading=document.createElement('h3')
+   heading.textContent=label+' · '+items.length
+   section.className='pending-group';section.append(heading)
+   for(const r of items.sort((a,b)=>a.fecha.localeCompare(b.fecha))){
+    button(section,r.fecha+' · '+types[r.tipo],()=>{
+     month=r.mesAnio;$('filter').value='pending';render();$('modal').close()
+    })
+   }
+   $('fields').append(section)
   }
  }
 }
@@ -210,7 +225,7 @@ async function update(u,patch,replacement){
 }
 $('settings').onclick=()=>{
  const u=user
- modal('Ajustes','<small>ARCO 2.0 · Datos locales en este navegador</small>')
+ modal('Ajustes','<small>ARCO 2.0.2 · Datos locales en este navegador</small>')
  const menu=(name,fn)=>button($('fields'),name,fn)
  menu('Jornada y horario',()=>{
   modal('Solo para registros nuevos',`<label>Jornada<select id="shift">${$('jornada').innerHTML}</select></label><label>Entrada<input type="time" id="start" value="${u.horaEntrada}" required></label><label>Salida<input type="time" id="end" value="${u.horaSalida}" required></label>`,()=>update(u,schedule({jornada:val('shift'),horaEntrada:val('start'),horaSalida:val('end')})))

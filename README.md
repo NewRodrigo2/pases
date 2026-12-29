@@ -1,18 +1,26 @@
-# ARCO 2.0 · Agenda para el control de incidencias
+# ARCO 2.0 · Agenda de incidencias laborales
+
+Aplicación web instalable para registrar incidencias laborales y dar seguimiento a su comprobación ante RH. Los perfiles y registros permanecen en IndexedDB del navegador; no se envían a un servidor. Los respaldos exportados se cifran con una contraseña independiente.
+
+## Ejecutar
+
+Se necesita Node.js 22 o posterior para las pruebas de reglas y Python 3 para servir la aplicación localmente.
+
+```powershell
+node --test tests/rules.test.mjs
+python -m http.server 8080
+```
+
+Con el servidor activo, abre `http://localhost:8080/` para la aplicación o `http://localhost:8080/tests.html` para la prueba de interfaz. Detén el servidor con Ctrl+C. No abras los archivos con `file://`, porque la aplicación usa módulos ES e IndexedDB.
 
 ## Instalar y actualizar
 
-1. Conserva la estructura de archivos. En una copia de prueba ejecuta `python -m http.server 8000` y abre http://localhost:8000/. Abrir index.html directamente no carga los módulos.
-2. Para producción sirve por HTTPS desde la misma dirección de la versión anterior. El servidor debe servir .mjs como JavaScript. No publiques respaldos. Solo se descargan archivos estáticos.
-3. En el teléfono abre la página con conexión y elige Instalar aplicación en Chrome o Compartir y Agregar a inicio en Safari. Comprueba que vuelva a abrir sin red. La opción depende del navegador.
-4. En cada publicación cambia la versión en sw.js, sube todos los recursos juntos y recarga al terminar cualquier captura.
+En producción sirve todos los archivos desde el mismo origen usando HTTPS. Conserva el origen, el perfil y el navegador para mantener el historial. Al publicar recursos nuevos, incrementa la versión de caché en `sw.js` y sube juntos los archivos referenciados allí.
 
-## Conservar el historial
+En teléfono, abre la página una vez con conexión e instala desde el menú del navegador. Comprueba después que cargue sin red.
 
-Usa el mismo dispositivo, navegador, perfil y origen (protocolo, dominio y puerto). No borres los datos de navegación. Antes de actualizar conserva una copia del perfil del navegador. Al iniciar con el PIN de cuatro cifras se solicita uno nuevo de seis. Una versión antigua no reconocerá el PIN migrado. Los registros previos sin horario se asocian al perfil anterior al primer cambio de jornada.
+## Historial y respaldo
 
-En Ajustes exporta una copia individual con contraseña de al menos diez caracteres. Guárdala fuera del teléfono. Para recuperar en otro dispositivo crea una cuenta con la misma tarjeta, entra y elige Restaurar respaldo. Comprueba la cantidad de registros antes de aceptar. La restauración sustituye el horario y TODOS los registros de esa tarjeta, conserva el PIN de destino y no afecta a otros perfiles. El archivo no incluye el PIN. La contraseña perdida no se recupera. El PIN limita el acceso en pantalla. IndexedDB no está cifrada. Evita equipos compartidos sin perfiles separados.
+No borres los datos del navegador. Antes de cambiar de equipo, exporta un respaldo desde Ajustes y guárdalo fuera del dispositivo. Para recuperar, crea un perfil con la misma tarjeta y restaura el archivo. La restauración reemplaza el horario y todos los registros de esa tarjeta; conserva el PIN del perfil de destino.
 
-## Verificación
-
-Desde la raíz con Node 22 o posterior ejecuta `node tests/rules.test.mjs`. Con Python, Playwright y Chromium ejecuta `python tests/browser.py`. Define CHROMIUM si el ejecutable no está en /usr/bin/chromium. Usa un perfil temporal. Prueba también la instalación en los teléfonos de destino antes de publicar.
+El PIN limita el acceso en pantalla. IndexedDB no está cifrada. Los archivos de respaldo sí usan AES-GCM y requieren una contraseña de al menos diez caracteres. La contraseña perdida no se puede recuperar.

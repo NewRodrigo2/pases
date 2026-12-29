@@ -1,20 +1,29 @@
-# DOC-001 · ARCO 2.0
+# DOC-001 · Especificación vigente de ARCO 2.0
 
-Agenda privada para seguimiento de incidencias laborales y comprobación ante RH. Cada tarjeta tiene su propio historial en arcos_db, con almacenes usuarios e incidencias. La interfaz clara se adapta a móvil y escritorio.
+## Propósito y datos
 
-## Registro
+ARCO registra incidencias laborales por tarjeta y permite consultar su comprobación ante RH. Es una aplicación estática de uso individual: guarda perfiles e incidencias en IndexedDB del dispositivo y no usa un servidor de datos.
 
-- Mes local actual únicamente. Retardos y pases toman la fecha del sistema al crear. Permisos y ausencias permiten elegir el día del mes. Las ediciones se limitan al mes actual. Se permite comprobar y eliminar con confirmación incluso en meses anteriores. La eliminación incluye registros comprobados.
-- R admite cinco por mes. Se suma con Registrar y se resta eliminando la fila elegida. Sin comprobación.
-- PS intermedio computa desde la salida hasta el regreso. PS final computa hasta el fin de turno. Debe estar dentro de la jornada y no solaparse con otro pase. Se redondea cada duración hacia arriba en medias horas. Se rechaza el exceso de dos horas diarias o seis al mes. Se admiten múltiples pases por día.
-- Turnos de lunes a viernes, fin de semana, nocturno A (lunes, miércoles y viernes) y nocturno B (martes, jueves y sábado). En turnos que cruzan medianoche se comprueba el día de inicio del turno. El pase completo cuenta en la fecha real de salida.
-- PE admite dos por mes y doce por año. A requiere día de jornada. Una fecha solo admite un PE o una A.
-- El historial conserva el horario vigente al registrar. Los cambios se aplican solo a nuevas incidencias. Los datos antiguos se conservan sin recalcular sus totales.
+## Reglas de registro
 
-## Seguimiento y seguridad
+- Solo se registran incidencias en el mes local actual. El historial se consulta por mes y muestra únicamente los registros del mes elegido.
+- Retardos: máximo cinco al mes.
+- Pases de salida: máximo dos horas al día y seis al mes. Se redondea cada duración hacia arriba a medias horas. El pase intermedio termina al regresar; el pase final termina al concluir el turno.
+- Permisos económicos: máximo dos al mes y doce al año.
+- Ausencias: solo en días de jornada. En una fecha no puede coexistir una ausencia y un permiso económico.
+- Jornadas: lunes a viernes, fin de semana, Nocturno A (lunes, miércoles y viernes) y Nocturno B (martes, jueves y sábado).
+- Cada incidencia conserva el turno vigente al registrarse. Cambiar el horario afecta solo a registros nuevos.
 
-Historial unificado por mes, filtros por tipo y pendientes, orden cronológico en ambos sentidos y resumen anual. Solo al entrar se muestra la lista de pendientes de RH. Sin fecha de comprobación, vencimiento ni notificaciones externas.
+## Consulta y seguimiento
 
-PIN de seis cifras diferente de la tarjeta. Migración tras validar el anterior. Cambio con PIN actual. Cierre a los quince minutos de inactividad por pestaña. Verificador PBKDF2-SHA256 con sal aleatoria y 600000 iteraciones. Respaldo individual AES-GCM de 256 bits con clave derivada de contraseña independiente. La restauración valida integridad, formato y tarjeta antes del reemplazo transaccional.
+La navegación muestra mes y año. Las tarjetas resumen el mes seleccionado y el indicador de permisos económicos muestra el acumulado del año de ese mes. Al iniciar sesión se agrupan los pendientes del mes actual y los pendientes de meses anteriores; elegir uno abre su mes con el filtro de pendientes.
 
-Aplicación instalable por HTTPS. La caché conserva la interfaz y los recursos estáticos. Los datos de trabajo permanecen en el navegador.
+## Acceso y respaldo
+
+El acceso usa PIN local de seis cifras, con migración de PIN anterior de cuatro cifras. La sesión se cierra tras quince minutos de inactividad. IndexedDB no está cifrada. El respaldo individual usa AES-GCM y una contraseña de al menos diez caracteres. La restauración comprueba formato e identidad de tarjeta y reemplaza el horario y los registros de esa tarjeta.
+
+## Archivos de verificación
+
+- `tests/rules.test.mjs`: reglas y seguridad con Node.js.
+- `tests.html` y `tests.js`: prueba de interfaz en navegador servido por HTTP.
+- `PRUEBAS.md`: instrucciones y alcance de las suites.
