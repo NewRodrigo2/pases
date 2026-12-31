@@ -1,6 +1,6 @@
 # Borrador histórico · Requisitos iniciales de ARCO
 
-Este documento conserva requisitos de una etapa anterior y puede contener reglas o controles que ya cambiaron. La especificación vigente está en `DOC-001-MAESTRO.md`.
+Este documento conserva requisitos de una etapa anterior y puede contener reglas o controles que ya cambiaron. La especificación vigente está en `../DOC-001-MAESTRO.md`.
 
 ---
 

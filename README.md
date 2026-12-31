@@ -11,13 +11,17 @@ node --test tests/rules.test.mjs
 python -m http.server 8080
 ```
 
-Con el servidor activo, abre `http://localhost:8080/` para la aplicación o `http://localhost:8080/tests.html` para la prueba de interfaz. Detén el servidor con Ctrl+C. No abras los archivos con `file://`, porque la aplicación usa módulos ES e IndexedDB.
+Con el servidor activo, abre `http://localhost:8080/` para la aplicación o `http://localhost:8080/tests/` para la prueba de interfaz. Detén el servidor con Ctrl+C. No abras los archivos con `file://`, porque la aplicación usa módulos ES e IndexedDB.
 
 ## Instalar y actualizar
 
 En producción sirve todos los archivos desde el mismo origen usando HTTPS. Conserva el origen, el perfil y el navegador para mantener el historial. Al publicar recursos nuevos, incrementa la versión de caché en `sw.js` y sube juntos los archivos referenciados allí.
 
 En teléfono, abre la página una vez con conexión e instala desde el menú del navegador. Comprueba después que cargue sin red.
+
+## Estructura
+
+La entrada web y el service worker permanecen en la ra�z para conservar el alcance de instalaci�n. El c�digo JavaScript est� en `src/`, los estilos e iconos en `assets/`, las pruebas en `tests/` y la documentaci�n adicional en `docs/`.
 
 ## Historial y respaldo
 

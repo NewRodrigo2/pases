@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { shifts, schedule, validDate, interval, validate } from '../rules.mjs'
-import { backup, restore, pinData, verify } from '../security.mjs'
+import { shifts, schedule, validDate, interval, validate } from '../src/rules.mjs'
+import { backup, restore, pinData, verify } from '../src/security.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dayShift = schedule({ jornada: 'Lunes a Viernes', horaEntrada: '08:00', horaSalida: '16:00' })
@@ -129,5 +129,5 @@ test('los iconos declarados existen y corresponden a las dimensiones del manifie
     assert.equal(`${image.readUInt32BE(16)}x${image.readUInt32BE(20)}`, icon.sizes, `${icon.src} tiene dimensiones incorrectas`)
     assert.ok(serviceWorker.includes(`'${icon.src}'`), `${icon.src} debe estar en la caché de instalación`)
   }
-  assert.ok(html.includes('icon-192.png'), 'index.html debe usar icon-192.png como icono de página')
+  assert.ok(html.includes('assets/icons/icon-192.png'), 'index.html debe usar icon-192.png como icono de página')
 })
