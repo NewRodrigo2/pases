@@ -173,6 +173,20 @@ function render(){
  $('month').textContent=new Date(month+'-01T12:00').toLocaleString('es-MX',{month:'long',year:'numeric'})
  $('annual').textContent='Resumen anual · '+year
  $('stats').textContent=Object.entries(types).map(([t,name])=>name+' · '+total(annual,t)+(t==='PS'?' h':t==='PE'?' de 12':'')).join('   |   ')
+ const annualPermits=$('annualPermits')
+ annualPermits.replaceChildren()
+ const permits=annual.filter(x=>x.tipo==='PE').sort((a,b)=>a.fecha.localeCompare(b.fecha))
+ if(permits.length){
+  for(const permit of permits){
+   const item=document.createElement('li')
+   item.textContent=new Date(permit.fecha+'T12:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'})
+   annualPermits.append(item)
+  }
+ }else{
+  const item=document.createElement('li')
+  item.textContent='Sin permisos económicos registrados este año.'
+  annualPermits.append(item)
+ }
  $('cards').replaceChildren()
  for(const [t,label,max] of [['R','Retardos',5],['PS','Pases',6],['PE','Económicos',2],['A','Ausencias',0]]){
   const card=document.createElement('article'),count=total(monthly,t)

@@ -133,10 +133,14 @@ async function main() {
         assert(cardPE.textContent.includes('0 / 2') && cardPE.textContent.includes('Año · 0 / 12'), 'Los topes del permiso no se muestran cuando el contador está en cero')
         cardPE.querySelector('button').click()
         await until(() => doc.getElementById('modal').open, 'formulario de permiso económico')
+        const permitDate = doc.getElementById('date').value
         doc.getElementById('save').click()
         await until(() => !doc.getElementById('modal').open, 'guardado del permiso')
         const updatedPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
         assert(updatedPE.textContent.includes('1 / 2') && updatedPE.textContent.includes('Año · 1 / 12'), 'Los contadores mensual y anual no se actualizaron')
+        const formattedPermitDate = new Date(`${permitDate}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
+        const annualPermits = doc.querySelectorAll('#annualPermits li')
+        assert(annualPermits.length === 1 && annualPermits[0].textContent === formattedPermitDate, 'El resumen anual no muestra la fecha del permiso económico')
         assert(doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso del mes actual no aparece en el historial')
 
         doc.getElementById('prev').click()
