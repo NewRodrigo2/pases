@@ -1,5 +1,5 @@
 const prefix='arco:'+self.registration.scope
-const version=prefix+'2.0.2'
+const version=prefix+'2.0.3'
 const assets=['./','index.html','src/app.js','assets/styles.css','src/security.mjs','src/storage.mjs','src/rules.mjs','manifest.webmanifest','assets/icons/icon-192.png','assets/icons/icon-512.png']
 self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
