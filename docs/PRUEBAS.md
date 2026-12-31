@@ -1,6 +1,6 @@
 # Pruebas de ARCO
 
-Las pruebas reflejan la implementación actual. No dependen de variables internas de `app.js`.
+Las pruebas reflejan la implementación actual. No dependen de variables internas de `src/app.js`.
 
 ## Reglas y seguridad
 
@@ -20,7 +20,7 @@ En una terminal, desde la raíz:
 python -m http.server 8080
 ```
 
-Abre `http://localhost:8080/tests.html` en Chrome o Chromium. La página registra un perfil temporal, crea un permiso económico, revisa el filtrado mensual y comprueba la separación entre pendientes del mes actual y de meses anteriores. El perfil y sus incidencias de prueba se eliminan al terminar, incluso cuando una comprobación falla.
+Abre `http://localhost:8080/tests/` en Chrome o Chromium. La página registra un perfil temporal, crea un permiso económico, revisa el filtrado mensual y comprueba la separación entre pendientes del mes actual y de meses anteriores. El perfil y sus incidencias de prueba se eliminan al terminar, incluso cuando una comprobación falla.
 
 La prueba necesita IndexedDB y un origen servido por HTTP; `file://` no es compatible. Detén el servidor con Ctrl+C.
 

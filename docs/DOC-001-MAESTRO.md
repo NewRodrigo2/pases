@@ -25,5 +25,5 @@ El acceso usa PIN local de seis cifras, con migración de PIN anterior de cuatro
 ## Archivos de verificación
 
 - `tests/rules.test.mjs`: reglas y seguridad con Node.js.
-- `tests.html` y `tests.js`: prueba de interfaz en navegador servido por HTTP.
+- `tests/index.html` y `tests/browser.js`: prueba de interfaz en navegador servido por HTTP.
 - `PRUEBAS.md`: instrucciones y alcance de las suites.
