@@ -109,7 +109,7 @@ async function enter(profile){
 function exit(){
  user=null;rows=[];$('home').hidden=true;$('authView').hidden=false
  $('modal').close();$('fields').replaceChildren()
- for(const id of ['list','cards','card','stats'])$(id).replaceChildren()
+ for(const id of ['list','cards','card','annualList'])$(id).replaceChildren()
  month=iso().slice(0,7);$('filter').value=''
  $('loginForm').reset();$('notice').hidden=true
 }
@@ -172,20 +172,17 @@ function render(){
  const annual=rows.filter(x=>x.fecha.startsWith(year)),monthly=annual.filter(x=>x.mesAnio===month)
  $('month').textContent=new Date(month+'-01T12:00').toLocaleString('es-MX',{month:'long',year:'numeric'})
  $('annual').textContent='Resumen anual · '+year
- $('stats').textContent=Object.entries(types).map(([t,name])=>name+' · '+total(annual,t)+(t==='PS'?' h':t==='PE'?' de 12':'')).join('   |   ')
- const annualPermits=$('annualPermits')
- annualPermits.replaceChildren()
- const permits=annual.filter(x=>x.tipo==='PE').sort((a,b)=>a.fecha.localeCompare(b.fecha))
- if(permits.length){
-  for(const permit of permits){
-   const item=document.createElement('li')
-   item.textContent=new Date(permit.fecha+'T12:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'})
-   annualPermits.append(item)
-  }
+ const annualList=$('annualList')
+ annualList.replaceChildren()
+ const economicLeaves=annual.filter(x=>x.tipo==='PE').sort((a,b)=>a.fecha.localeCompare(b.fecha))
+ if(!economicLeaves.length){
+  annualList.textContent='Sin permisos económicos registrados.'
  }else{
-  const item=document.createElement('li')
-  item.textContent='Sin permisos económicos registrados este año.'
-  annualPermits.append(item)
+  for(const r of economicLeaves){
+   const item=document.createElement('article')
+   item.textContent='Permiso económico · '+r.fecha
+   annualList.append(item)
+  }
  }
  $('cards').replaceChildren()
  for(const [t,label,max] of [['R','Retardos',5],['PS','Pases',6],['PE','Económicos',2],['A','Ausencias',0]]){

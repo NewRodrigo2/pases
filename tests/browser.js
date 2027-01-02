@@ -90,16 +90,9 @@ function monthLabel(date) {
 }
 
 async function main() {
-  await new Promise((resolve, reject) => {
-    if (frame.contentDocument?.readyState === 'complete') resolve()
-    else {
-      frame.addEventListener('load', resolve, { once: true })
-      frame.addEventListener('error', () => reject(Error('No cargó index.html')), { once: true })
-    }
-  })
+  await until(() => !!frame.contentDocument?.getElementById('registerForm'), 'formulario de registro')
   const w = frame.contentWindow
   const doc = w.document
-  await until(() => !!doc.getElementById('registerForm'), 'formulario de registro')
   const db = await openDatabase()
   db.close()
 
@@ -130,17 +123,18 @@ async function main() {
         const initialMonth = doc.getElementById('month').textContent
         const cardPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
         assert(cardPE, 'No apareció la tarjeta de permisos económicos')
-        assert(cardPE.textContent.includes('0 / 2') && cardPE.textContent.includes('Año · 0 / 12'), 'Los topes del permiso no se muestran cuando el contador está en cero')
+        assert(cardPE.textContent.includes('0 de 2') && cardPE.textContent.includes('Año · 0 de 12'), 'Los topes del permiso no se muestran cuando el contador está en cero')
+        assert(doc.getElementById('annualList').textContent === 'Sin permisos económicos registrados.', 'El resumen anual no muestra el estado vacío')
         cardPE.querySelector('button').click()
         await until(() => doc.getElementById('modal').open, 'formulario de permiso económico')
         const permitDate = doc.getElementById('date').value
         doc.getElementById('save').click()
         await until(() => !doc.getElementById('modal').open, 'guardado del permiso')
         const updatedPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
-        assert(updatedPE.textContent.includes('1 / 2') && updatedPE.textContent.includes('Año · 1 / 12'), 'Los contadores mensual y anual no se actualizaron')
-        const formattedPermitDate = new Date(`${permitDate}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
-        const annualPermits = doc.querySelectorAll('#annualPermits li')
-        assert(annualPermits.length === 1 && annualPermits[0].textContent === formattedPermitDate, 'El resumen anual no muestra la fecha del permiso económico')
+        assert(updatedPE.textContent.includes('1 de 2') && updatedPE.textContent.includes('Año · 1 de 12'), 'Los contadores mensual y anual no se actualizaron')
+        const annualPermits = doc.querySelectorAll('#annualList article')
+        assert(annualPermits.length === 1 && annualPermits[0].textContent === `Permiso económico · ${permitDate}`, 'El resumen anual no muestra la fecha del permiso económico')
+        assert(!doc.getElementById('stats'), 'Persistió el resumen anual con los contadores generales')
         assert(doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso del mes actual no aparece en el historial')
 
         doc.getElementById('prev').click()
@@ -148,7 +142,9 @@ async function main() {
         assert(!doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso del mes actual se mostró en el mes anterior')
         assert(doc.getElementById('list').textContent.includes('Sin incidencias'), 'El mes anterior no mostró el estado vacío')
         const previousPE = Array.from(doc.querySelectorAll('#cards article')).find(article => article.textContent.includes('Económicos'))
-        assert(previousPE?.textContent.includes('0 / 2') && previousPE.textContent.includes('Año · 1 / 12'), 'El indicador anual de PE no aparece al navegar a otro mes')
+        const sameYear = previousMonthDate().slice(0, 4) === permitDate.slice(0, 4)
+        assert(previousPE?.textContent.includes('0 de 2') && previousPE.textContent.includes(`Año · ${sameYear ? 1 : 0} de 12`), 'El indicador anual de PE no corresponde al año seleccionado')
+        assert(doc.getElementById('annualList').textContent.includes(sameYear ? permitDate : 'Sin permisos económicos registrados.'), 'El resumen anual no corresponde al año seleccionado')
         doc.getElementById('today').click()
         await until(() => doc.getElementById('month').textContent === initialMonth, 'regreso al mes actual')
         assert(doc.getElementById('list').textContent.includes('Permiso económico'), 'El permiso no reapareció al volver al mes actual')
@@ -184,6 +180,28 @@ async function main() {
         assert(doc.getElementById('list').textContent.includes(oldDate), 'No se mostró el pendiente elegido')
       })
       else skip('aviso de ingreso separa pendientes del mes actual y de meses anteriores', 'falló la creación del pendiente actual')
+
+      if (navigationPassed) await run('resumen anual filtra permisos por año y los ordena por fecha', async () => {
+        const year = new Date().getFullYear()
+        const dates = [`${year}-12-31`, `${year}-01-01`]
+        for (const fecha of dates) {
+          await addRecord({ tarjeta: card, tipo: 'PE', fecha, mesAnio: fecha.slice(0, 7), comprobado: true })
+        }
+        const otherYear = `${year - 1}-06-15`
+        await addRecord({ tarjeta: card, tipo: 'PE', fecha: otherYear, mesAnio: otherYear.slice(0, 7), comprobado: true })
+        const existingDates = Array.from(doc.querySelectorAll('#annualList article'), item => item.textContent)
+        const nonPermitDate = [`${year}-06-15`, `${year}-06-16`, `${year}-06-17`].find(date => !existingDates.some(text => text.includes(date)))
+        await addRecord({ tarjeta: card, tipo: 'R', fecha: nonPermitDate, mesAnio: `${year}-06`, comprobado: true })
+        doc.getElementById('today').click()
+        await until(() => doc.querySelectorAll('#annualList article').length >= 3, 'actualización del resumen anual')
+        const entries = Array.from(doc.querySelectorAll('#annualList article'), item => item.textContent)
+        const actualDates = entries.map(text => text.replace('Permiso económico · ', ''))
+        assert(actualDates.every(date => date.startsWith(String(year))), 'El resumen incluye permisos de otro año')
+        assert(!doc.getElementById('annualList').textContent.includes(nonPermitDate), 'El resumen incluye incidencias que no son permisos económicos')
+        assert(dates.every(date => actualDates.includes(date)), 'Faltan permisos del año seleccionado')
+        assert(actualDates.join() === [...actualDates].sort().join(), 'Los permisos no están ordenados por fecha')
+      })
+      else skip('resumen anual filtra permisos por año y los ordena por fecha', 'falló la creación del permiso')
     }
   } finally {
     if (!doc.getElementById('home').hidden) doc.getElementById('exit').click()
